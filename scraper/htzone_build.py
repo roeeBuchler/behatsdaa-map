@@ -21,6 +21,8 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 RAW = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "scraper" / "htzone_raw.tsv"
 PCT = 20  # PRO² members pay 20% less for the voucher; the regular price has no discount
+_GEO_F = ROOT / "scraper" / "htzone_geo.json"  # written by the parent project's geo_htzone.py (GovMap / Nominatim / Photon)
+GEO_LOOKUP = json.loads(_GEO_F.read_text(encoding="utf-8")) if _GEO_F.exists() else {}
 ZONE_NAMES = {"E": "EatZone", "K": "KosherZone", "A": "All-InZone"}
 
 # ---------- places.js ----------
@@ -157,6 +159,9 @@ def main():
         b = []
         if r["location"]:
             g = geocode(r["location"], geo)
+            pre = GEO_LOOKUP.get(r["location"])  # street-level hit from geo_htzone.py beats a street median / city centre
+            if pre and (not g or g[2]):
+                g = (pre[0], pre[1], False)
             stats["geo_" + ("none" if not g else "approx" if g[2] else "exact")] += 1
             if g: b.append([g[0], g[1], r["location"], r["phone"], g[2]])
         else:
