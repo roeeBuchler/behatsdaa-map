@@ -30,12 +30,12 @@
         if (p.ss && p.ss.includes("h")) continue; // one HTZone line per place, even for a chain with many vouchers
         p.d = p.d.concat(e.d);
         p.ss = Array.from(new Set([...(p.ss || [p.src]), "h"]));
-        if (!p.k && e.k) p.k = e.k;
+        if (!p.k && e.k) { p.k = e.k; if (e.kc) p.kc = e.kc; }
         if (!p.b.length && e.b.length) p.b = e.b;
       }
       merged++;
     } else {
-      P.push({ n: e.n, c: e.c, d: e.d, w: e.w, o: e.o, b: e.b, k: e.k, src: "h", ss: ["h"] });
+      P.push({ n: e.n, c: e.c, d: e.d, w: e.w, o: e.o, b: e.b, k: e.k, kc: e.kc, src: "h", ss: ["h"] });
       added++;
     }
   }

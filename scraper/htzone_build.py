@@ -23,6 +23,8 @@ RAW = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "scraper" / "htzone_raw
 PCT = 20  # PRO² members pay 20% less for the voucher; the regular price has no discount
 _GEO_F = ROOT / "scraper" / "htzone_geo.json"  # written by the parent project's geo_htzone.py (GovMap / Nominatim / Photon)
 GEO_LOOKUP = json.loads(_GEO_F.read_text(encoding="utf-8")) if _GEO_F.exists() else {}
+_KOS_F = ROOT / "scraper" / "htzone_kosher.json"  # {name: [k|n|p, source]} from the parent project's htz_kosher.py / hours_kosher.py
+KOSHER_LOOKUP = json.loads(_KOS_F.read_text(encoding="utf-8")) if _KOS_F.exists() else {}
 FOOD_ZONES = {"EatZone", "ChefZone", "FoodTruckZone"}
 # a voucher that only some kinds of business take says what the business is
 ZONE_CAT = {"BreakfastZone": "cafe", "SpaZone": "beauty", "SpaZone+": "beauty", "BabyZone": "kids",
@@ -180,6 +182,8 @@ def main():
         if not b and (r["location"] or r["phone"]):
             b.append([None, None, r["location"], r["phone"], False])  # shown in the list, not on the map
         k = kosher(r)
+        if not k and r["name"] in KOSHER_LOOKUP:
+            k, e["kc"] = KOSHER_LOOKUP[r["name"]]
         if k and e["c"] in ("food", "cafe", "grocery"): e["k"] = k
         out.append(e)
         stats["cat_" + e["c"]] += 1
