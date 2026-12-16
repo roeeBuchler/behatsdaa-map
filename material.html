@@ -21,7 +21,7 @@
   --hi-bg:#0F5223;--hi-fg:#C4EED0;--mid-bg:#0842A0;--mid-fg:#D3E3FD;--lo-bg:#444746;--lo-fg:#E3E3E3;--kosher:#6DD58C}}
 body{margin:0;font-family:var(--font);-webkit-font-smoothing:antialiased}
 m3e-theme{display:block;min-height:100vh;font-family:var(--font)}
-.top{position:sticky;top:0;z-index:10;background:var(--md-sys-color-surface);padding:calc(env(safe-area-inset-top) + 12px) 16px 8px}
+.top{position:sticky;top:0;z-index:10;background:var(--md-sys-color-surface);padding:calc(env(safe-area-inset-top) + 12px) 16px 8px;padding-inline:max(16px, calc(50% - 364px))}
 #q-bar{width:100%}
 #q{font:inherit}
 .chips{overflow-x:auto;scrollbar-width:none;margin:12px -16px 0;padding:0 16px}
@@ -188,7 +188,7 @@ function current() {
     if (state.me) for (const b of p.b) if (b[0] != null) { const d = km(state.me, b); if (d < p.dist) { p.dist = d; p.nb = b; } }
     if (!p.nb) p.nb = p.b.find(b => b[0] != null) || p.b[0] || null; }
   list.sort(state.sort === "dist" && state.me ? (a, b) => a.dist - b.dist || b.best - a.best
-          : state.sort === "name" ? (a, b) => a.n.localeCompare(b.n, "he") : (a, b) => b.best - a.best || a.n.localeCompare(b.n, "he"));
+          : state.sort === "name" ? (a, b) => !a.n.trim() - !b.n.trim() || a.n.localeCompare(b.n, "he") : (a, b) => b.best - a.best || a.n.localeCompare(b.n, "he"));
   return list;
 }
 
@@ -226,7 +226,7 @@ function openSheet(p, b) {
       ${ll ? `<m3e-button variant="filled" href="https://www.google.com/maps/search/?api=1&query=${ll}" target="_blank"><m3e-icon slot="icon" name="directions"></m3e-icon>ניווט</m3e-button>
               <m3e-button variant="tonal" href="https://waze.com/ul?ll=${ll}&navigate=yes" target="_blank"><m3e-icon slot="icon" name="navigation"></m3e-icon>Waze</m3e-button>` : ""}
       ${b && b[3] ? `<m3e-button variant="outlined" href="tel:${esc(b[3])}"><m3e-icon slot="icon" name="call"></m3e-icon>${esc(b[3])}</m3e-button>` : ""}
-      ${p.w ? `<m3e-button variant="outlined" href="${esc(p.w)}" target="_blank"><m3e-icon slot="icon" name="open_in_new"></m3e-icon>${p.src === "b" ? "פרטי ההטבה" : "לאתר"}</m3e-button>` : ""}
+      ${p.w ? `<m3e-button variant="outlined" href="${esc(/^https?:\/\//i.test(p.w) ? p.w : "https://" + p.w)}" target="_blank"><m3e-icon slot="icon" name="open_in_new"></m3e-icon>${p.src === "b" ? "פרטי ההטבה" : "לאתר"}</m3e-button>` : ""}
     </div>
     <div class="sub">הטבות</div>
     <m3e-list>${p.d.map(d => `<m3e-list-item>${esc(d[1])}<span slot="trailing"><b>${fmtPct(d[0])}</b></span></m3e-list-item>`).join("")}</m3e-list>
