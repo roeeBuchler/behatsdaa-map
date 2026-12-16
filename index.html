@@ -141,8 +141,8 @@ m3e-bottom-sheet{right:auto;left:50%}
 <div id="snack" role="status"></div>
 </m3e-theme>
 
-<script src="places.js?v=1797429126"></script>
-<script src="htzone.js?v=1797429126"></script>
+<script src="places.js?v=1797433911"></script>
+<script src="htzone.js?v=1797433911"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script>
@@ -182,10 +182,35 @@ $("chips").addEventListener("change", () => {
 });
 $("kosher").addEventListener("change", () => { state.kosher = segVal($("kosher")); refresh(); });
 
+// a Hebrew word also finds its English spelling: מושיק → Moshik, גרקו → Greco (HTZone lists many names in English only)
+// ponytail: rough letter map, can over-match short words; only used for Hebrew words of 3+ letters
+const HE2LAT = { א: "[aeio]?", ב: "(b|v)", ג: "(g|j)", ד: "d", ה: "[hae]?", ו: "[ouvw]?", ז: "z", ח: "(ch|kh|h)", ט: "t", י: "[iyej]?",
+  כ: "(k|c|ch|kh)", ך: "(k|c|ch|kh)", ל: "l", מ: "m", ם: "m", נ: "n", ן: "n", ס: "(s|c)", ע: "[aeio]?", פ: "(p|f|ph)", ף: "(p|f|ph)",
+  צ: "(tz|ts|z|c)", ץ: "(tz|ts|z|c)", ק: "(k|c|q|ck)", ר: "r", ש: "(sh|s)", ת: "(t|th)" };
+const wordTest = w => {
+  if (!/^[א-ת]{3,}$/.test(w)) return k => k.includes(w);
+  // a whole English word, at least as long as the Hebrew one (so אליבי finds "alibi" but not "lab")
+  const rx = new RegExp("(?<![a-z])" + [...w].map(c => HE2LAT[c]).join("[aeiouy]?") + "(?![a-z])", "g");
+  return k => k.includes(w) || [...k.matchAll(rx)].some(m => m[0].length >= w.length);
+};
+// every word of the search must match (name or address), so "מושיק תל אביב" narrows to that place
+const queryTests = () => fold(state.q).trim().split(" ").filter(Boolean).map(wordTest);
+// every filter; the kosher one applies only to restaurants and cafes
+function match(p, q, cat) {
+  const ks = FOOD.has(cat) ? state.kosher : "";
+  return (!cat || p.c === cat) && (!state.src || (p.ss || [p.src]).includes(state.src)) && p.best >= state.min && q.every(t => t(p.key))
+    && (!ks || (ks === "k" ? p.k === "k" || p.k === "p" : p.k === "n"));
+}
+// chip counts follow the other filters (source, minimum %, kosher, search); a chip with nothing left hides unless it is selected
+function updateChips(q) {
+  const n = {}; for (const p of P) if (match(p, q, p.c)) n[p.c] = (n[p.c] || 0) + 1;
+  $("chips").querySelectorAll("m3e-filter-chip").forEach(ch => { const k = ch.getAttribute("value");
+    ch.textContent = `${CATS[k]} · ${(n[k] || 0).toLocaleString("he")}`; ch.hidden = !n[k] && state.cat !== k; });
+}
 function current() {
-  const q = fold(state.q).trim(), ks = FOOD.has(state.cat) ? state.kosher : "";
-  const list = P.filter(p => (!state.cat || p.c === state.cat) && (!state.src || (p.ss || [p.src]).includes(state.src)) && p.best >= state.min && (!q || p.key.includes(q))
-    && (!ks || (ks === "k" ? p.k === "k" || p.k === "p" : p.k === "n")));
+  const q = queryTests();
+  updateChips(q);
+  const list = P.filter(p => match(p, q, state.cat));
   for (const p of list) { p.dist = Infinity; p.nb = null;
     if (state.me) for (const b of p.b) if (b[0] != null) { const d = km(state.me, b); if (d < p.dist) { p.dist = d; p.nb = b; } }
     if (!p.nb) p.nb = p.b.find(b => b[0] != null) || p.b[0] || null; }
@@ -265,6 +290,9 @@ function renderMap() {
     ms.push(L.marker([b[0], b[1]], { icon, title: p.n }).on("click", () => openSheet(p, b)));
   }
   cluster.addLayers(ms);
+  // a search that leaves a few businesses: fly to them (zoomed in when it is one place)
+  const pts = state.q.trim() && rows.length <= 20 ? rows.flatMap(p => p.b.filter(b => b[0] != null).map(b => [b[0], b[1]])) : [];
+  if (pts.length === 1) map.setView(pts[0], 16); else if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 16 });
   if (meMarker) meMarker.remove();
   if (state.me) meMarker = L.marker(state.me, { icon: L.divIcon({ className: "", html: '<div class="me-dot"></div>', iconSize: [18, 18] }), zIndexOffset: 1000 }).addTo(map);
   setTimeout(() => map.invalidateSize(), 50);

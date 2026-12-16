@@ -23,7 +23,10 @@ RAW = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "scraper" / "htzone_raw
 PCT = 20  # PRO² members pay 20% less for the voucher; the regular price has no discount
 _GEO_F = ROOT / "scraper" / "htzone_geo.json"  # written by the parent project's geo_htzone.py (GovMap / Nominatim / Photon)
 GEO_LOOKUP = json.loads(_GEO_F.read_text(encoding="utf-8")) if _GEO_F.exists() else {}
-ZONE_NAMES = {"E": "EatZone", "K": "KosherZone", "A": "All-InZone"}
+FOOD_ZONES = {"EatZone", "ChefZone", "FoodTruckZone"}
+# a voucher that only some kinds of business take says what the business is
+ZONE_CAT = {"BreakfastZone": "cafe", "SpaZone": "beauty", "SpaZone+": "beauty", "BabyZone": "kids",
+            "VacationZone": "travel", "JoyZone": "leisure"}
 
 # ---------- places.js ----------
 def load_places():
@@ -104,21 +107,23 @@ RULES = [
 FOOD_TERMS = r"במסעדה|מסעד|ביסטרו|bistro|בורגר|burger|המבורגר|פיצה|pizza|סושי|sushi|בר\b|bar\b|grill|גריל|שווארמה|פלאפל|מטבח|kitchen|טאקו|מקסיקנ|איטלקי|ראמן|נודלס|שף|chef|דגים|בשרים|סטייקיה|steak|לאונג'|lounge|פאב|pub"
 
 def category(r, known):
-    name, terms, zones = r["name"].lower(), r["terms"].lower(), r["zones"]
+    name, terms, zones = r["name"].lower(), r["terms"].lower(), r["zones"].split("|")
     text = name + " " + terms
     for k in (nk(r["name"]), alias(r["name"])):
         if k in known: return known[k]
     if re.search(r"קפה|cafe|coffee|קונדיטור|גלידה|מאפי|bakery|cookies|pretzel|מלבייה", name): return "cafe"
-    if "E" in zones or re.search(FOOD_TERMS, text): return "food"
+    if FOOD_ZONES & set(zones) or re.search(FOOD_TERMS, text): return "food"
     for cat, rx in RULES:
         if re.search(rx, name): return cat
+    for z in zones:
+        if z in ZONE_CAT: return ZONE_CAT[z]
     if r["online"] and not r["location"]: return "online"
     return "other"
 
 def kosher(r):
     t = r["name"] + " " + r["terms"]
     if re.search(r"לא כשר", t): return "n"
-    if "K" in r["zones"] or re.search(r"כשר", t): return "k"
+    if "KosherZone" in r["zones"].split("|") or re.search(r"כשר", t): return "k"
     return None
 
 def nk(s):
@@ -142,9 +147,9 @@ def host(u):
     except ValueError: return ""
     return h[4:] if h.startswith("www.") else h
 
-def label(r):
-    zs = " / ".join(ZONE_NAMES[z] for z in "EKA" if z in r["zones"])
-    s = f"הייטקזון – שובר {zs}: {PCT}% הנחה במחיר PRO² (במחיר רגיל אין הנחה)"
+def label(r, rank):
+    zs = sorted(r["zones"].split("|"), key=rank.get)  # rarest voucher first: the broad ones (All-InZone...) fit almost everywhere
+    s = f"הייטקזון – {'שובר' if len(zs) == 1 else 'שוברים'} {', '.join(zs)}: {PCT}% הנחה במחיר PRO² (במחיר רגיל אין הנחה)"
     if r["terms"]: s += " · " + r["terms"][:120]
     return s
 
@@ -154,6 +159,10 @@ def main():
     known = known_categories(places)
     rows = list(csv.DictReader(RAW.open(encoding="utf-8"), delimiter="\t"))
     out, stats = [], defaultdict(int)
+    freq = defaultdict(int)
+    for r in rows:
+        for z in (r["zones"] or "").split("|"): freq[z] += 1
+    rank = {z: (n, z) for z, n in freq.items()}
     for r in rows:
         r = {k: (v or "").strip() for k, v in r.items()}
         b = []
@@ -166,7 +175,7 @@ def main():
             if g: b.append([g[0], g[1], r["location"], r["phone"], g[2]])
         else:
             stats["no_location"] += 1
-        e = {"n": r["name"], "c": category(r, known), "d": [[PCT, label(r)]], "w": r["website"],
+        e = {"n": r["name"], "c": category(r, known), "d": [[PCT, label(r, rank)]], "w": r["website"],
              "o": bool(r["online"]), "b": b, "z": r["zones"]}
         if not b and (r["location"] or r["phone"]):
             b.append([None, None, r["location"], r["phone"], False])  # shown in the list, not on the map
