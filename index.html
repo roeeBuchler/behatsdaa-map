@@ -150,7 +150,9 @@ m3e-bottom-sheet{right:auto;left:50%}
 const P = window.PLACES, CATS = window.CATS;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-P.forEach(p => { p.best = Math.max(...p.d.map(d => d[0])); p.key = (p.n + " " + p.b.map(b => b[2]).join(" ")).toLowerCase(); });
+// search text: spelling-tolerant (משיה finds משייה, ת"א / ת״א / תא match), so יי→י, וו→ו and quote marks / dashes are dropped
+const fold = s => String(s || "").toLowerCase().replace(/[\u0591-\u05C7"'`׳״\-–.,()]/g, "").replace(/יי/g, "י").replace(/וו/g, "ו").replace(/\s+/g, " ");
+P.forEach(p => { p.best = Math.max(...p.d.map(d => d[0])); p.key = fold(p.n + " " + p.b.map(b => b[2]).join(" ")); });
 const FOOD = new Set(["food", "cafe"]), KS = { k: "כשר", p: "כשר בחלק מהסניפים", n: "לא כשר" };
 
 const state = { cat: "", q: "", sort: "pct", src: "", min: 0, kosher: "", me: null, meLabel: "", shown: 50 };
@@ -181,7 +183,7 @@ $("chips").addEventListener("change", () => {
 $("kosher").addEventListener("change", () => { state.kosher = segVal($("kosher")); refresh(); });
 
 function current() {
-  const q = state.q.trim().toLowerCase(), ks = FOOD.has(state.cat) ? state.kosher : "";
+  const q = fold(state.q).trim(), ks = FOOD.has(state.cat) ? state.kosher : "";
   const list = P.filter(p => (!state.cat || p.c === state.cat) && (!state.src || (p.ss || [p.src]).includes(state.src)) && p.best >= state.min && (!q || p.key.includes(q))
     && (!ks || (ks === "k" ? p.k === "k" || p.k === "p" : p.k === "n")));
   for (const p of list) { p.dist = Infinity; p.nb = null;
