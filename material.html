@@ -47,6 +47,8 @@ h2.count{font-size:22px;font-weight:500;margin:4px 8px 12px;color:var(--md-sys-c
 .nav{position:fixed;bottom:0;inset-inline:0;z-index:20;padding-bottom:env(safe-area-inset-bottom);background:var(--md-sys-color-surface-container)}
 #gps2{position:fixed;inset-inline-start:16px;bottom:calc(env(safe-area-inset-bottom) + 96px);z-index:21}
 /* sheets */
+/* RTL fix: the popover UA style sets inset:0; with dir=rtl the over-constrained box keeps right:0 and ignores left:50%, so the sheet lands half off-screen */
+m3e-bottom-sheet{right:auto;left:50%}
 .sh{padding:0 20px 28px;font-family:var(--font)}
 .sh-head{display:flex;gap:16px;align-items:center;margin:4px 0 16px}
 .sh-head h1{font-size:24px;font-weight:500;margin:0;line-height:1.2}
@@ -164,15 +166,16 @@ let snackT;
 const toast = msg => { const t = $("snack"); t.textContent = msg; t.classList.add("on"); clearTimeout(snackT); snackT = setTimeout(() => t.classList.remove("on"), 3000); };
 
 // segmented buttons: value of the checked segment / check one
-const segVal = el => el.querySelector("m3e-button-segment[checked]")?.getAttribute("value") ?? "";
-const segSet = (el, v) => el.querySelectorAll("m3e-button-segment").forEach(s => s.toggleAttribute("checked", s.getAttribute("value") === String(v)));
+// (read the components' selection properties: the [checked]/[selected] attributes are reflected only after the change event fires)
+const segVal = el => el.selected?.[0]?.getAttribute("value") ?? "";
+const segSet = (el, v) => el.querySelectorAll("m3e-button-segment").forEach(s => { s.checked = s.getAttribute("value") === String(v); });
 
 // category chips (Google style: no "all" chip, deselect = all)
 const catCount = {}; P.forEach(p => catCount[p.c] = (catCount[p.c] || 0) + 1);
 $("chips").innerHTML = Object.entries(CATS).filter(([k]) => catCount[k])
   .map(([k, v]) => `<m3e-filter-chip value="${k}">${v} · ${catCount[k].toLocaleString("he")}</m3e-filter-chip>`).join("");
 $("chips").addEventListener("change", () => {
-  state.cat = $("chips").querySelector("m3e-filter-chip[selected]")?.getAttribute("value") || "";
+  state.cat = $("chips").selected?.[0]?.getAttribute("value") || "";
   $("kosher-row").hidden = !FOOD.has(state.cat); refresh();
 });
 $("kosher").addEventListener("change", () => { state.kosher = segVal($("kosher")); refresh(); });
@@ -231,16 +234,17 @@ function openSheet(p, b) {
       <m3e-action-list>${branches.slice(0, 200).map(x => x[0] != null
         ? `<m3e-list-action href="https://www.google.com/maps/search/?api=1&query=${x[0]},${x[1]}" target="_blank"><m3e-icon slot="leading" name="location_on"></m3e-icon>${esc(x[2])}${x[4] ? " (מיקום משוער)" : ""}${state.me ? `<span slot="trailing">${fmtKm(km(state.me, x))}</span>` : ""}</m3e-list-action>`
         : `<m3e-list-item><m3e-icon slot="leading" name="location_on"></m3e-icon>${esc(x[2])}</m3e-list-item>`).join("")}</m3e-action-list>` : ""}`;
-  sheet.setAttribute("detent", "0");
-  sheet.open = true; sheet.setAttribute("open", "");
+  if (!sheet.open) sheet.show(0);
 }
-sheet.addEventListener("closed", () => sheet.removeAttribute("open"));
+// tapping the dimmed area above a modal sheet closes it (the component itself only closes on Esc or a drag)
+for (const sh of [sheet, $("filters")]) sh.addEventListener("click", e => {
+  if (e.target === sh && e.clientY < sh.getBoundingClientRect().top) sh.hide();
+});
 
 // filters sheet
 const fl = $("filters");
-$("open-filters").addEventListener("click", () => { segSet($("f-sort"), state.sort); segSet($("f-src"), state.src); segSet($("f-min"), state.min); fl.open = true; fl.setAttribute("open", ""); });
-fl.addEventListener("closed", () => fl.removeAttribute("open"));
-$("f-sort").addEventListener("change", () => { state.sort = segVal($("f-sort")) || "pct"; refresh(); });
+$("open-filters").addEventListener("click", () => { segSet($("f-sort"), state.sort); segSet($("f-src"), state.src); segSet($("f-min"), state.min); fl.show(); });
+$("f-sort").addEventListener("change", () => { state.sort = segVal($("f-sort")) || "pct"; refresh(); if (state.sort === "dist" && !state.me) locate(); });
 $("f-src").addEventListener("change", () => { state.src = segVal($("f-src")); refresh(); });
 $("f-min").addEventListener("change", () => { state.min = +segVal($("f-min")) || 0; refresh(); });
 
@@ -271,7 +275,7 @@ function refresh() {
   $("where").textContent = state.me ? "ממיין לפי: " + state.meLabel : state.sort === "dist" ? "בחרו מיקום כדי למיין לפי מרחק" : "עוד לא נבחר מיקום";
 }
 $("mode").addEventListener("change", () => {
-  mode = $("mode").querySelector("m3e-nav-item[selected]")?.dataset.v || "list";
+  mode = $("mode").selected?.dataset.v || "list";
   $("listview").hidden = mode !== "list"; $("map").hidden = mode !== "map"; $("gps2").hidden = mode !== "map"; refresh();
 });
 
