@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>איפה יש לי הנחה</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..700&family=Noto+Sans+Hebrew:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&display=block">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<!-- Material 3 Expressive web components: https://github.com/matraic/m3e -->
+<script type="module" src="https://cdn.jsdelivr.net/npm/@m3e/web@2.14.1/dist/all.min.js"></script>
+<style>
+:root{
+  --font:"Google Sans Flex","Noto Sans Hebrew",Roboto,system-ui,sans-serif;
+  --hi-bg:#C4EED0;--hi-fg:#0D652D;--mid-bg:#D3E3FD;--mid-fg:#041E49;--lo-bg:#E3E3E3;--lo-fg:#444746;--kosher:#146C2E;
+}
+@media (prefers-color-scheme:dark){:root{
+  --hi-bg:#0F5223;--hi-fg:#C4EED0;--mid-bg:#0842A0;--mid-fg:#D3E3FD;--lo-bg:#444746;--lo-fg:#E3E3E3;--kosher:#6DD58C}}
+body{margin:0;font-family:var(--font);-webkit-font-smoothing:antialiased}
+m3e-theme{display:block;min-height:100vh;font-family:var(--font)}
+.top{position:sticky;top:0;z-index:10;background:var(--md-sys-color-surface);padding:calc(env(safe-area-inset-top) + 12px) 16px 8px}
+#q-bar{width:100%}
+#q{font:inherit}
+.chips{overflow-x:auto;scrollbar-width:none;margin:12px -16px 0;padding:0 16px}
+.chips::-webkit-scrollbar{display:none}
+#chips{flex-wrap:nowrap;width:max-content}
+#kosher-row{margin-top:10px}
+#kosher-row[hidden]{display:none}
+#kosher{width:100%}
+main{padding:8px 16px 120px;max-width:760px;margin:0 auto}
+.loc{background:var(--md-sys-color-surface-container);border-radius:28px;padding:16px;display:grid;gap:12px}
+.loc .row{display:flex;gap:8px;align-items:center}
+.loc m3e-form-field{flex:1}
+.where{font-size:14px;color:var(--md-sys-color-on-surface-variant);margin:10px 8px 18px}
+h2.count{font-size:22px;font-weight:500;margin:4px 8px 12px;color:var(--md-sys-color-on-surface)}
+.pct{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+.pct.hi{background:var(--hi-bg);color:var(--hi-fg)}.pct.mid{background:var(--mid-bg);color:var(--mid-fg)}.pct.lo{background:var(--lo-bg);color:var(--lo-fg)}
+.ks{color:var(--kosher);font-weight:500}
+.empty{padding:36px 20px;text-align:center;color:var(--md-sys-color-on-surface-variant)}
+.other{display:block;text-align:center;padding:20px 0;font-size:14px;color:var(--md-sys-color-primary)}
+#items m3e-list-action{--m3e-list-item-supporting-text-font-size:14px}
+.sup{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* bottom nav + fab */
+.nav{position:fixed;bottom:0;inset-inline:0;z-index:20;padding-bottom:env(safe-area-inset-bottom);background:var(--md-sys-color-surface-container)}
+#gps2{position:fixed;inset-inline-start:16px;bottom:calc(env(safe-area-inset-bottom) + 96px);z-index:21}
+/* sheets */
+.sh{padding:0 20px 28px;font-family:var(--font)}
+.sh-head{display:flex;gap:16px;align-items:center;margin:4px 0 16px}
+.sh-head h1{font-size:24px;font-weight:500;margin:0;line-height:1.2}
+.sh-head p{margin:4px 0 0;color:var(--md-sys-color-on-surface-variant);font-size:14px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.sub{font-size:14px;font-weight:500;color:var(--md-sys-color-primary);margin:16px 4px 4px}
+.flt{display:grid;gap:6px;margin-bottom:14px}
+.flt label{font-size:14px;color:var(--md-sys-color-on-surface-variant);margin-inline-start:4px}
+.flt m3e-segmented-button{width:100%}
+/* map */
+#map{position:fixed;inset:0;bottom:calc(env(safe-area-inset-bottom) + 80px);z-index:1}
+#map[hidden],main[hidden]{display:none}
+.me-dot{width:18px;height:18px;border-radius:50%;background:#1A73E8;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15),0 0 0 10px rgba(26,115,232,.18)}
+.pin{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 11px var(--font);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.marker-cluster{background:rgba(26,115,232,.22)!important;border-radius:50%}
+.marker-cluster div{background:#1A73E8!important;color:#fff;font:500 12px var(--font);width:30px;height:30px;margin:5px;border-radius:50%;display:grid;place-items:center}
+#snack{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 96px);left:50%;transform:translateX(-50%);z-index:40;background:var(--md-sys-color-inverse-surface);color:var(--md-sys-color-inverse-on-surface);padding:14px 16px;border-radius:4px;font-size:14px;max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none}
+#snack.on{opacity:1}
+</style>
+</head>
+<body>
+<m3e-theme color="#0B57D0" scheme="auto" motion="expressive">
+
+<header class="top">
+  <m3e-search-bar id="q-bar" clearable>
+    <m3e-icon slot="leading" name="search"></m3e-icon>
+    <input slot="input" id="q" placeholder="חיפוש עסק, למשל ארומה" aria-label="חיפוש עסק">
+    <m3e-icon-button slot="trailing" id="open-filters" aria-label="מיון וסינון"><m3e-icon name="tune"></m3e-icon></m3e-icon-button>
+  </m3e-search-bar>
+  <div class="chips"><m3e-filter-chip-set id="chips" aria-label="קטגוריות"></m3e-filter-chip-set></div>
+  <div id="kosher-row" hidden>
+    <m3e-segmented-button id="kosher">
+      <m3e-button-segment value="" checked>הכל</m3e-button-segment>
+      <m3e-button-segment value="k">כשר</m3e-button-segment>
+      <m3e-button-segment value="n">לא כשר</m3e-button-segment>
+    </m3e-segmented-button>
+  </div>
+</header>
+
+<main id="listview">
+  <section class="loc">
+    <m3e-button variant="tonal" id="gps"><m3e-icon slot="icon" name="my_location"></m3e-icon>מיין לפי המיקום הנוכחי שלי</m3e-button>
+    <div class="row">
+      <m3e-form-field variant="outlined">
+        <label slot="label" for="addr">או כתובת</label>
+        <input id="addr" placeholder="הרצל 10, רחובות" enterkeyhint="search">
+      </m3e-form-field>
+      <m3e-icon-button variant="filled" id="addr-go" aria-label="מיין לפי הכתובת"><m3e-icon name="search"></m3e-icon></m3e-icon-button>
+    </div>
+  </section>
+  <p class="where" id="where">עוד לא נבחר מיקום</p>
+  <h2 class="count" id="count"></h2>
+  <m3e-action-list id="items" variant="segmented"></m3e-action-list>
+  <div id="more" style="height:1px"></div>
+  <a class="other" href="index.html">לנסות את גרסת iOS</a>
+</main>
+
+<div id="map" hidden></div>
+<m3e-fab id="gps2" variant="primary-container" aria-label="המיקום שלי" hidden><m3e-icon name="my_location"></m3e-icon></m3e-fab>
+
+<m3e-nav-bar id="mode" class="nav">
+  <m3e-nav-item selected data-v="list"><m3e-icon slot="icon" name="list"></m3e-icon>רשימה</m3e-nav-item>
+  <m3e-nav-item data-v="map"><m3e-icon slot="icon" name="map"></m3e-icon>מפה</m3e-nav-item>
+</m3e-nav-bar>
+
+<m3e-bottom-sheet id="sheet" modal handle hideable detents="half full"><div class="sh" id="sheet-body"></div></m3e-bottom-sheet>
+
+<m3e-bottom-sheet id="filters" modal handle hideable>
+  <div class="sh">
+    <div class="flt"><label>מיון</label>
+      <m3e-segmented-button id="f-sort">
+        <m3e-button-segment value="pct">הנחה גבוהה</m3e-button-segment>
+        <m3e-button-segment value="dist">הכי קרוב</m3e-button-segment>
+        <m3e-button-segment value="name">שם</m3e-button-segment>
+      </m3e-segmented-button></div>
+    <div class="flt"><label>סוג הטבה</label>
+      <m3e-segmented-button id="f-src">
+        <m3e-button-segment value="">הכל</m3e-button-segment>
+        <m3e-button-segment value="w">ארנק דיגיטלי</m3e-button-segment>
+        <m3e-button-segment value="b">הנחות פלוס</m3e-button-segment>
+      </m3e-segmented-button></div>
+    <div class="flt"><label>הנחה מינימלית</label>
+      <m3e-segmented-button id="f-min">
+        <m3e-button-segment value="0">כל אחוז</m3e-button-segment>
+        <m3e-button-segment value="10">10%+</m3e-button-segment>
+        <m3e-button-segment value="15">15%+</m3e-button-segment>
+        <m3e-button-segment value="20">20%</m3e-button-segment>
+      </m3e-segmented-button></div>
+  </div>
+</m3e-bottom-sheet>
+<div id="snack" role="status"></div>
+</m3e-theme>
+
+<script src="places.js?v=1797412628"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+{
+const P = window.PLACES, CATS = window.CATS;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+P.forEach(p => { p.best = Math.max(...p.d.map(d => d[0])); p.key = (p.n + " " + p.b.map(b => b[2]).join(" ")).toLowerCase(); });
+const FOOD = new Set(["food", "cafe"]), KS = { k: "כשר", p: "כשר בחלק מהסניפים", n: "לא כשר" };
+
+const state = { cat: "", q: "", sort: "pct", src: "", min: 0, kosher: "", me: null, meLabel: "", shown: 50 };
+try { const s = JSON.parse(localStorage.getItem("me")); if (s) { state.me = s.ll; state.meLabel = s.label; state.sort = "dist"; } } catch {}
+
+const km = (a, b) => { const r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r;
+  return 12742 * Math.asin(Math.sqrt(Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2)); };
+const fmtKm = d => d < 1 ? Math.round(d * 1000) + " מ׳" : d.toFixed(d < 10 ? 1 : 0) + " ק״מ";
+const fmtPct = v => (Math.round(v * 10) / 10) + "%";
+const tier = v => v >= 15 ? "hi" : v >= 7 ? "mid" : "lo";
+const tierColor = v => ({ hi: "#1E8E3E", mid: "#1A73E8", lo: "#5F6368" })[tier(v)];
+let snackT;
+const toast = msg => { const t = $("snack"); t.textContent = msg; t.classList.add("on"); clearTimeout(snackT); snackT = setTimeout(() => t.classList.remove("on"), 3000); };
+
+// segmented buttons: value of the checked segment / check one
+const segVal = el => el.querySelector("m3e-button-segment[checked]")?.getAttribute("value") ?? "";
+const segSet = (el, v) => el.querySelectorAll("m3e-button-segment").forEach(s => s.toggleAttribute("checked", s.getAttribute("value") === String(v)));
+
+// category chips (Google style: no "all" chip, deselect = all)
+const catCount = {}; P.forEach(p => catCount[p.c] = (catCount[p.c] || 0) + 1);
+$("chips").innerHTML = Object.entries(CATS).filter(([k]) => catCount[k])
+  .map(([k, v]) => `<m3e-filter-chip value="${k}">${v} · ${catCount[k].toLocaleString("he")}</m3e-filter-chip>`).join("");
+$("chips").addEventListener("change", () => {
+  state.cat = $("chips").querySelector("m3e-filter-chip[selected]")?.getAttribute("value") || "";
+  $("kosher-row").hidden = !FOOD.has(state.cat); refresh();
+});
+$("kosher").addEventListener("change", () => { state.kosher = segVal($("kosher")); refresh(); });
+
+function current() {
+  const q = state.q.trim().toLowerCase(), ks = FOOD.has(state.cat) ? state.kosher : "";
+  const list = P.filter(p => (!state.cat || p.c === state.cat) && (!state.src || p.src === state.src) && p.best >= state.min && (!q || p.key.includes(q))
+    && (!ks || (ks === "k" ? p.k === "k" || p.k === "p" : p.k === "n")));
+  for (const p of list) { p.dist = Infinity; p.nb = null;
+    if (state.me) for (const b of p.b) if (b[0] != null) { const d = km(state.me, b); if (d < p.dist) { p.dist = d; p.nb = b; } }
+    if (!p.nb) p.nb = p.b.find(b => b[0] != null) || p.b[0] || null; }
+  list.sort(state.sort === "dist" && state.me ? (a, b) => a.dist - b.dist || b.best - a.best
+          : state.sort === "name" ? (a, b) => a.n.localeCompare(b.n, "he") : (a, b) => b.best - a.best || a.n.localeCompare(b.n, "he"));
+  return list;
+}
+
+// list
+let rows = [];
+function item(p, i) {
+  const nb = p.nb;
+  const where = p.o && !p.b.length ? "קנייה אונליין"
+    : nb ? (isFinite(p.dist) ? fmtKm(p.dist) + " · " : "") + esc(nb[2]) + (nb[4] ? " (משוער)" : "") : "";
+  const meta = [CATS[p.c], p.k && p.k !== "n" ? `<span class="ks">${KS[p.k]}</span>` : "", p.d.length > 1 ? p.d.length + " הטבות" : ""].filter(Boolean).join(" · ");
+  return `<m3e-list-action data-i="${i}"><div slot="leading" class="pct ${tier(p.best)}">${fmtPct(p.best)}</div>${esc(p.n)}
+    <span slot="supporting-text"><span class="sup">${meta}</span><span class="sup">${where}</span></span></m3e-list-action>`;
+}
+function renderList(reset) {
+  if (reset) { state.shown = 50; scrollTo(0, 0); }
+  $("items").innerHTML = rows.length ? rows.slice(0, state.shown).map(item).join("")
+    : `<div class="empty">אין מקומות שמתאימים לסינון. נסו קטגוריה אחרת או נקו את החיפוש.</div>`;
+  $("count").textContent = rows.length.toLocaleString("he") + " מקומות";
+}
+new IntersectionObserver(es => { if (es[0].isIntersecting && mode === "list" && rows.length > state.shown) { state.shown += 50; renderList(); } },
+  { rootMargin: "600px" }).observe($("more"));
+$("items").addEventListener("click", e => { const it = e.target.closest("m3e-list-action"); if (it) openSheet(rows[+it.dataset.i]); });
+
+// details sheet
+const sheet = $("sheet");
+function openSheet(p, b) {
+  b = b || p.nb;
+  const ll = b && b[0] != null ? `${b[0]},${b[1]}` : "";
+  const branches = p.b.slice().sort((x, y) => state.me && x[0] != null && y[0] != null ? km(state.me, x) - km(state.me, y) : 0);
+  const ks = p.k ? KS[p.k] + (p.kc ? " (" + esc(p.kc) + ")" : "") : "";
+  $("sheet-body").innerHTML = `
+    <div class="sh-head"><div class="pct ${tier(p.best)}">${fmtPct(p.best)}</div>
+      <div><h1>${esc(p.n)}</h1><p>${[CATS[p.c], p.o ? "גם אונליין" : "", ks].filter(Boolean).join(" · ")}</p></div></div>
+    <div class="actions">
+      ${ll ? `<m3e-button variant="filled" href="https://www.google.com/maps/search/?api=1&query=${ll}" target="_blank"><m3e-icon slot="icon" name="directions"></m3e-icon>ניווט</m3e-button>
+              <m3e-button variant="tonal" href="https://waze.com/ul?ll=${ll}&navigate=yes" target="_blank"><m3e-icon slot="icon" name="navigation"></m3e-icon>Waze</m3e-button>` : ""}
+      ${b && b[3] ? `<m3e-button variant="outlined" href="tel:${esc(b[3])}"><m3e-icon slot="icon" name="call"></m3e-icon>${esc(b[3])}</m3e-button>` : ""}
+      ${p.w ? `<m3e-button variant="outlined" href="${esc(p.w)}" target="_blank"><m3e-icon slot="icon" name="open_in_new"></m3e-icon>${p.src === "b" ? "פרטי ההטבה" : "לאתר"}</m3e-button>` : ""}
+    </div>
+    <div class="sub">הטבות</div>
+    <m3e-list>${p.d.map(d => `<m3e-list-item>${esc(d[1])}<span slot="trailing"><b>${fmtPct(d[0])}</b></span></m3e-list-item>`).join("")}</m3e-list>
+    ${branches.length ? `<div class="sub">${branches.length > 1 ? branches.length + " סניפים" : "כתובת"}</div>
+      <m3e-action-list>${branches.slice(0, 200).map(x => x[0] != null
+        ? `<m3e-list-action href="https://www.google.com/maps/search/?api=1&query=${x[0]},${x[1]}" target="_blank"><m3e-icon slot="leading" name="location_on"></m3e-icon>${esc(x[2])}${x[4] ? " (מיקום משוער)" : ""}${state.me ? `<span slot="trailing">${fmtKm(km(state.me, x))}</span>` : ""}</m3e-list-action>`
+        : `<m3e-list-item><m3e-icon slot="leading" name="location_on"></m3e-icon>${esc(x[2])}</m3e-list-item>`).join("")}</m3e-action-list>` : ""}`;
+  sheet.setAttribute("detent", "0");
+  sheet.open = true; sheet.setAttribute("open", "");
+}
+sheet.addEventListener("closed", () => sheet.removeAttribute("open"));
+
+// filters sheet
+const fl = $("filters");
+$("open-filters").addEventListener("click", () => { segSet($("f-sort"), state.sort); segSet($("f-src"), state.src); segSet($("f-min"), state.min); fl.open = true; fl.setAttribute("open", ""); });
+fl.addEventListener("closed", () => fl.removeAttribute("open"));
+$("f-sort").addEventListener("change", () => { state.sort = segVal($("f-sort")) || "pct"; refresh(); });
+$("f-src").addEventListener("change", () => { state.src = segVal($("f-src")); refresh(); });
+$("f-min").addEventListener("change", () => { state.min = +segVal($("f-min")) || 0; refresh(); });
+
+// map
+let map, cluster, meMarker;
+function renderMap() {
+  if (!map) {
+    map = L.map("map", { zoomControl: false }).setView(state.me || [32.0, 34.85], state.me ? 13 : 9);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(map);
+    cluster = L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 50, showCoverageOnHover: false }).addTo(map);
+  }
+  cluster.clearLayers();
+  const ms = [];
+  for (const p of rows) for (const b of p.b) if (b[0] != null) {
+    const icon = L.divIcon({ className: "", html: `<div class="pin" style="background:${tierColor(p.best)}">${Math.round(p.best)}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+    ms.push(L.marker([b[0], b[1]], { icon, title: p.n }).on("click", () => openSheet(p, b)));
+  }
+  cluster.addLayers(ms);
+  if (meMarker) meMarker.remove();
+  if (state.me) meMarker = L.marker(state.me, { icon: L.divIcon({ className: "", html: '<div class="me-dot"></div>', iconSize: [18, 18] }), zIndexOffset: 1000 }).addTo(map);
+  setTimeout(() => map.invalidateSize(), 50);
+}
+
+let mode = "list";
+function refresh() {
+  rows = current();
+  if (mode === "list") renderList(true); else renderMap();
+  $("where").textContent = state.me ? "ממיין לפי: " + state.meLabel : state.sort === "dist" ? "בחרו מיקום כדי למיין לפי מרחק" : "עוד לא נבחר מיקום";
+}
+$("mode").addEventListener("change", () => {
+  mode = $("mode").querySelector("m3e-nav-item[selected]")?.dataset.v || "list";
+  $("listview").hidden = mode !== "list"; $("map").hidden = mode !== "map"; $("gps2").hidden = mode !== "map"; refresh();
+});
+
+function setMe(ll, label) {
+  Object.assign(state, { me: ll, meLabel: label, sort: "dist" });
+  try { localStorage.setItem("me", JSON.stringify({ ll, label })); } catch {}
+  if (map) map.setView(ll, 14);
+  refresh();
+}
+function locate() {
+  if (!navigator.geolocation) return toast("הדפדפן לא תומך במיקום. הקלידו כתובת.");
+  $("where").textContent = "מאתר מיקום…";
+  navigator.geolocation.getCurrentPosition(pos => setMe([pos.coords.latitude, pos.coords.longitude], "המיקום הנוכחי"),
+    () => { toast("לא התקבלה הרשאת מיקום. אפשר להקליד כתובת."); refresh(); }, { enableHighAccuracy: true, timeout: 15000 });
+}
+$("gps").addEventListener("click", locate);
+$("gps2").addEventListener("click", locate);
+async function searchAddr() {
+  const a = $("addr").value.trim(); if (!a) return;
+  $("where").textContent = "מחפש כתובת…";
+  try {
+    const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&accept-language=he&q=" + encodeURIComponent(a)).then(r => r.json());
+    if (!r.length) { toast("הכתובת לא נמצאה. נסו רחוב, מספר ועיר."); return refresh(); }
+    setMe([+r[0].lat, +r[0].lon], a);
+  } catch { toast("החיפוש נכשל. בדקו חיבור לאינטרנט ונסו שוב."); refresh(); }
+}
+$("addr-go").addEventListener("click", searchAddr);
+$("addr").addEventListener("keydown", e => { if (e.key === "Enter") searchAddr(); });
+
+let qT;
+$("q").addEventListener("input", () => { clearTimeout(qT); qT = setTimeout(() => { state.q = $("q").value || ""; refresh(); }, 200); });
+$("q-bar").addEventListener("clear", () => { state.q = ""; refresh(); });
+refresh();
+}
+</script>
+</body>
+</html>

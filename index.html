@@ -3,157 +3,125 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="הנחות">
 <title>איפה יש לי הנחה</title>
+<script>window.Ionic = { config: { mode: "ios" } };</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@8.8.21/css/ionic.bundle.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@8.8.21/css/palettes/dark.system.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-<!-- iOS 26 Liquid Glass controls: https://github.com/9und30/glassy-liquid -->
-<script type="module" src="https://cdn.jsdelivr.net/npm/glassy-liquid@0.1.0/dist/glassy-liquid.min.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@ionic/core@8.8.21/dist/ionic/ionic.esm.js"></script>
 <script type="module" src="https://cdn.jsdelivr.net/npm/ionicons@7.4.0/dist/ionicons/ionicons.esm.js"></script>
 <style>
-:root{
-  --bg:#F2F2F7;--cell:#fff;--label:#000;--label2:rgba(60,60,67,.6);--sep:rgba(60,60,67,.29);--tint:#007AFF;
-  --hi:#34C759;--mid:#007AFF;--lo:#8E8E93;--kosher:#248A3D;
-  --glass-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Hebrew",system-ui,sans-serif;
-  --top:150px;
-}
-@media (prefers-color-scheme:dark){:root{
-  --bg:#000;--cell:#1C1C1E;--label:#fff;--label2:rgba(235,235,245,.6);--sep:rgba(84,84,88,.6);--tint:#0A84FF;
-  --hi:#30D158;--mid:#0A84FF;--lo:#98989D;--kosher:#30D158}}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--label);font:17px/1.3 var(--glass-font);-webkit-font-smoothing:antialiased}
-button,input{font:inherit;color:inherit}
-
-/* floating chrome */
-.top{position:fixed;top:0;inset-inline:0;z-index:20;padding:calc(env(safe-area-inset-top) + 10px) 12px 8px;display:grid;gap:10px;pointer-events:none}
-.top>*{pointer-events:auto}
-.row{display:flex;gap:10px;align-items:center}
-.row glass-search{flex:1}
-.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:2px 12px 6px}
+:root{--hi:#34C759;--mid:#007AFF;--lo:#8E8E93}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 12px 8px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
-.chips glass-button{flex:none;--glass-button-font-size:15px}
-#kosher-row{display:flex;justify-content:center}
-#kosher-row[hidden]{display:none}
-#kosher{min-width:260px}
-.edge{position:fixed;top:0;inset-inline:0;z-index:15;height:calc(var(--top) + 24px)}
-.bottom{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 14px);inset-inline:0;z-index:20;display:flex;justify-content:center;align-items:center;gap:12px;pointer-events:none}
-.bottom>*{pointer-events:auto}
-#mode{--glass-tab-bar-height:62px;padding:4px}
-glass-tab{min-width:92px;text-align:center}
-glass-tab ion-icon{font-size:22px;display:block;margin:0 auto 1px}
-glass-tab span{font-size:10px;font-weight:600}
-
-/* list (inset grouped, iOS 26 radii) */
-main{padding:calc(var(--top) + 8px) 16px calc(env(safe-area-inset-bottom) + 110px);max-width:760px;margin:0 auto}
-.group{background:var(--cell);border-radius:26px;overflow:hidden;margin:0 0 8px}
-.cell{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:10px 16px;border:0;background:none;text-align:start;cursor:pointer;position:relative}
-.cell+.cell::before{content:"";position:absolute;top:0;inset-inline-start:16px;inset-inline-end:0;border-top:.5px solid var(--sep)}
-.cell.has-tile+.cell.has-tile::before{inset-inline-start:80px}
-.cell:active{background:color-mix(in srgb,var(--label) 8%,transparent)}
-.cell ion-icon{font-size:22px;color:var(--tint);flex:none}
-.cell input{flex:1;border:0;background:none;outline:none;min-width:0;padding:4px 0}
-.cell input::placeholder{color:var(--label2)}
-.link{color:var(--tint);border:0;background:none;font-weight:600;cursor:pointer;padding:6px}
-.txt{flex:1;min-width:0}
-.txt h2{font-size:17px;font-weight:600;margin:0 0 2px;letter-spacing:-.2px}
-.txt p{margin:0;font-size:14px;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chev{color:var(--label2);opacity:.6;font-size:16px!important}
-.foot{font-size:13px;color:var(--label2);margin:0 16px 22px}
-.hdr{font-size:22px;font-weight:700;letter-spacing:-.3px;margin:4px 4px 10px}
-.pct{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:16px;flex:none;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.chips ion-chip{flex:none;margin:0}
+.pct{width:52px;height:52px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:17px;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
 .pct.hi{background:var(--hi)}.pct.mid{background:var(--mid)}.pct.lo{background:var(--lo)}
-.ks{color:var(--kosher);font-weight:600}
-.empty{padding:36px 20px;text-align:center;color:var(--label2)}
-
-/* sheet */
-#sheet-body{padding:4px 16px 32px;color:var(--label)}
-.sh-head{display:flex;gap:14px;align-items:center;margin:4px 4px 14px}
-.sh-head h1{font-size:24px;margin:0;line-height:1.2;letter-spacing:-.4px}
-.sh-head p{margin:2px 0 0;color:var(--label2);font-size:15px}
-.actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
-.sub{font-size:13px;color:var(--label2);margin:0 16px 6px}
-.cell b{font-variant-numeric:tabular-nums}
-.cell .end{color:var(--label2);font-size:15px;flex:none}
-
-/* map */
-#map{position:fixed;inset:0;z-index:1}
-#map[hidden],main[hidden]{display:none}
-.leaflet-control-attribution{margin-bottom:calc(env(safe-area-inset-bottom) + 84px)!important;font-size:10px}
-.me-dot{width:18px;height:18px;border-radius:50%;background:#007AFF;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15),0 0 0 10px rgba(0,122,255,.16)}
-.pin{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 11px var(--glass-font);border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.28)}
-.marker-cluster{background:rgba(0,122,255,.22)!important;border-radius:50%}
-.marker-cluster div{background:#007AFF!important;color:#fff;font:600 12px var(--glass-font);width:30px;height:30px;margin:5px;border-radius:50%;display:grid;place-items:center}
-
-#toast{position:fixed;top:calc(env(safe-area-inset-top) + 14px);left:50%;transform:translate(-50%,-20px);opacity:0;transition:.3s;z-index:50;padding:12px 18px;font-size:15px;max-width:90vw;pointer-events:none}
-#toast.on{opacity:1;transform:translate(-50%,0)}
-@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+ion-item .pct{margin-inline-end:12px}
+ion-label h2{font-weight:600!important}
+.where{display:block;padding:0 20px 4px;font-size:13px}
+.big-pct{font-size:34px;font-weight:700;letter-spacing:-.5px}
+.sheet-head{display:flex;gap:14px;align-items:center;padding:8px 20px 4px}
+.sheet-head h1{font-size:22px;font-weight:700;margin:0;line-height:1.2}
+.sheet-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;padding:8px 16px}
+.sheet-actions ion-button{margin:0}
+#map{position:absolute;inset:0}
+#map[hidden]{display:none}
+.me-dot{width:16px;height:16px;border-radius:50%;background:#007AFF;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.2),0 0 0 8px rgba(0,122,255,.18)}
+.pin{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 11px -apple-system,system-ui,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.marker-cluster{background:rgba(0,122,255,.25)!important;border-radius:50%}
+.marker-cluster div{background:#007AFF!important;color:#fff;font:600 12px -apple-system,system-ui,sans-serif;width:30px;height:30px;margin:5px;border-radius:50%;display:grid;place-items:center}
+.marker-cluster span{line-height:1}
+.empty{text-align:center;padding:40px 24px}
+.ks{color:#248A3D;font-weight:600}
+@media (prefers-color-scheme:dark){.ks{color:#30D158}}
+.other{display:block;text-align:center;padding:8px 0 28px;font-size:14px}
 </style>
 </head>
 <body>
-<div id="map" hidden></div>
+<ion-app>
+  <ion-header translucent="true">
+    <ion-toolbar>
+      <ion-segment id="mode" value="list">
+        <ion-segment-button value="list"><ion-label>רשימה</ion-label></ion-segment-button>
+        <ion-segment-button value="map"><ion-label>מפה</ion-label></ion-segment-button>
+      </ion-segment>
+    </ion-toolbar>
+    <ion-toolbar>
+      <ion-searchbar id="q" placeholder="חיפוש עסק, למשל ארומה" cancel-button-text="ביטול" show-cancel-button="focus"></ion-searchbar>
+    </ion-toolbar>
+    <ion-toolbar><div class="chips" id="chips" role="group" aria-label="קטגוריות"></div></ion-toolbar>
+    <ion-toolbar id="kosher-bar" hidden>
+      <ion-segment id="kosher" value="">
+        <ion-segment-button value=""><ion-label>הכל</ion-label></ion-segment-button>
+        <ion-segment-button value="k"><ion-label>כשר</ion-label></ion-segment-button>
+        <ion-segment-button value="n"><ion-label>לא כשר</ion-label></ion-segment-button>
+      </ion-segment>
+    </ion-toolbar>
+  </ion-header>
 
-<main id="listview">
-  <div class="group">
-    <button class="cell" id="gps"><ion-icon name="navigate"></ion-icon><span class="txt" style="color:var(--tint)">מיין לפי המיקום הנוכחי שלי</span></button>
-    <div class="cell"><ion-icon name="location-outline" style="color:var(--label2)"></ion-icon>
-      <input id="addr" placeholder="או כתובת: הרצל 10, רחובות" enterkeyhint="search" aria-label="כתובת">
-      <button class="link" id="addr-go">מיין</button></div>
-  </div>
-  <p class="foot" id="where">עוד לא נבחר מיקום</p>
-  <h3 class="hdr" id="count"></h3>
-  <div class="group" id="items"></div>
-  <div id="more" style="height:1px"></div>
-</main>
+  <ion-content id="content" fullscreen="true">
+    <div id="map" slot="fixed" hidden></div>
+    <div id="listview">
+      <ion-list inset="true">
+        <ion-item button="true" detail="false" id="gps">
+          <ion-icon slot="start" name="navigate" color="primary"></ion-icon>
+          <ion-label color="primary">מיין לפי המיקום הנוכחי שלי</ion-label>
+        </ion-item>
+        <ion-item>
+          <ion-icon slot="start" name="location-outline" color="medium"></ion-icon>
+          <ion-input id="addr" placeholder="או כתובת: הרצל 10, רחובות" enterkeyhint="search" aria-label="כתובת"></ion-input>
+          <ion-button slot="end" fill="clear" id="addr-go">מיין</ion-button>
+        </ion-item>
+      </ion-list>
+      <ion-note class="where" id="where">עוד לא נבחר מיקום</ion-note>
 
-<glass-progressive-blur class="edge" edge="top" size="170" blur="14"></glass-progressive-blur>
-<header class="top" id="top">
-  <div class="row">
-    <glass-search id="q" placeholder="חיפוש עסק, למשל ארומה"></glass-search>
-    <glass-menu id="filters" placement="bottom-end">
-      <glass-button slot="trigger" shape="circle" aria-label="מיון וסינון"><ion-icon slot="icon" name="options-outline"></ion-icon></glass-button>
-      <glass-menu-label>מיון</glass-menu-label>
-      <glass-menu-item group="sort" value="sort:pct" checkable>הנחה הכי גבוהה</glass-menu-item>
-      <glass-menu-item group="sort" value="sort:dist" checkable>הכי קרוב אליי</glass-menu-item>
-      <glass-menu-item group="sort" value="sort:name" checkable>לפי שם</glass-menu-item>
-      <glass-menu-separator></glass-menu-separator>
-      <glass-menu-label>סוג הטבה</glass-menu-label>
-      <glass-menu-item group="src" value="src:" checkable>הכל</glass-menu-item>
-      <glass-menu-item group="src" value="src:w" checkable>ארנק דיגיטלי (7–20%)</glass-menu-item>
-      <glass-menu-item group="src" value="src:b" checkable>הנחות פלוס – MAX</glass-menu-item>
-      <glass-menu-separator></glass-menu-separator>
-      <glass-menu-label>הנחה מינימלית</glass-menu-label>
-      <glass-menu-item group="min" value="min:0" checkable>כל אחוז</glass-menu-item>
-      <glass-menu-item group="min" value="min:10" checkable>10% ומעלה</glass-menu-item>
-      <glass-menu-item group="min" value="min:15" checkable>15% ומעלה</glass-menu-item>
-      <glass-menu-item group="min" value="min:20" checkable>20% ומעלה</glass-menu-item>
-    </glass-menu>
-  </div>
-  <div class="chips" id="chips" role="group" aria-label="קטגוריות"></div>
-  <div id="kosher-row" hidden>
-    <!-- glassy-liquid 0.1 places the segmented lens LTR only: lay it out LTR, items reversed, so it still reads right-to-left -->
-    <glass-segmented id="kosher" value="" dir="ltr">
-      <glass-segment value="n">לא כשר</glass-segment>
-      <glass-segment value="k">כשר</glass-segment>
-      <glass-segment value="">הכל</glass-segment>
-    </glass-segmented>
-  </div>
-</header>
+      <ion-list inset="true">
+        <ion-item>
+          <ion-select id="sort" label="מיון" interface="action-sheet" cancel-text="ביטול" value="pct">
+            <ion-select-option value="dist">הכי קרוב אליי</ion-select-option>
+            <ion-select-option value="pct">הנחה הכי גבוהה</ion-select-option>
+            <ion-select-option value="name">לפי שם</ion-select-option>
+          </ion-select>
+        </ion-item>
+        <ion-item>
+          <ion-select id="src" label="סוג הטבה" interface="action-sheet" cancel-text="ביטול" value="">
+            <ion-select-option value="">הכל</ion-select-option>
+            <ion-select-option value="w">ארנק דיגיטלי (7–20%)</ion-select-option>
+            <ion-select-option value="b">הנחות פלוס – MAX</ion-select-option>
+          </ion-select>
+        </ion-item>
+        <ion-item>
+          <ion-select id="minpct" label="הנחה מינימלית" interface="action-sheet" cancel-text="ביטול" value="0">
+            <ion-select-option value="0">כל אחוז</ion-select-option>
+            <ion-select-option value="5">5% ומעלה</ion-select-option>
+            <ion-select-option value="10">10% ומעלה</ion-select-option>
+            <ion-select-option value="15">15% ומעלה</ion-select-option>
+            <ion-select-option value="20">20%</ion-select-option>
+          </ion-select>
+        </ion-item>
+      </ion-list>
 
-<footer class="bottom">
-  <glass-tab-bar id="mode" value="list">
-    <glass-tab value="list"><ion-icon name="list"></ion-icon><span>רשימה</span></glass-tab>
-    <glass-tab value="map"><ion-icon name="map"></ion-icon><span>מפה</span></glass-tab>
-  </glass-tab-bar>
-  <glass-button id="gps2" shape="circle" size="large" aria-label="המיקום שלי"><ion-icon slot="icon" name="navigate"></ion-icon></glass-button>
-</footer>
+      <ion-list-header><ion-label id="count"></ion-label></ion-list-header>
+      <ion-list inset="true" id="items"></ion-list>
+      <ion-infinite-scroll id="inf"><ion-infinite-scroll-content></ion-infinite-scroll-content></ion-infinite-scroll>
+      <a class="other" href="material.html">לנסות את גרסת Google (Material)</a>
+    </div>
+  </ion-content>
 
-<glass-sheet id="sheet" detents="medium large"><div id="sheet-body"></div></glass-sheet>
-<glass-surface id="toast" radius="capsule" role="status"></glass-surface>
+  <ion-modal id="sheet">
+    <ion-header><ion-toolbar>
+      <ion-buttons slot="end"><ion-button id="sheet-close">סגור</ion-button></ion-buttons>
+    </ion-toolbar></ion-header>
+    <ion-content id="sheet-body"></ion-content>
+  </ion-modal>
+</ion-app>
 
-<script src="places.js?v=1797412126"></script>
+<script src="places.js?v=1797412627"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script>
@@ -162,9 +130,9 @@ const P = window.PLACES, CATS = window.CATS;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 P.forEach(p => { p.best = Math.max(...p.d.map(d => d[0])); p.key = (p.n + " " + p.b.map(b => b[2]).join(" ")).toLowerCase(); });
-const FOOD = new Set(["food", "cafe"]);
 
 const state = { cat: "", q: "", sort: "pct", src: "", min: 0, kosher: "", me: null, meLabel: "", shown: 50 };
+const FOOD = new Set(["food", "cafe"]), KS = { k: "כשר", p: "כשר בחלק מהסניפים", n: "לא כשר" };
 try { const s = JSON.parse(localStorage.getItem("me")); if (s) { state.me = s.ll; state.meLabel = s.label; state.sort = "dist"; } } catch {}
 
 const km = (a, b) => { const r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r;
@@ -173,22 +141,16 @@ const fmtKm = d => d < 1 ? Math.round(d * 1000) + " מ׳" : d.toFixed(d < 10 ? 1
 const fmtPct = v => (Math.round(v * 10) / 10) + "%";
 const tier = v => v >= 15 ? "hi" : v >= 7 ? "mid" : "lo";
 const tierColor = v => ({ hi: "#34C759", mid: "#007AFF", lo: "#8E8E93" })[tier(v)];
-const KS = { k: "כשר", p: "כשר בחלק מהסניפים", n: "לא כשר" };
-let toastT;
-const toast = msg => { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2600); };
-
-// keep list padding in step with the floating header
-new ResizeObserver(() => document.documentElement.style.setProperty("--top", $("top").offsetHeight + "px")).observe($("top"));
+const toast = msg => { const t = document.createElement("ion-toast"); Object.assign(t, { message: msg, duration: 2500, position: "top" }); document.body.appendChild(t); t.present(); t.addEventListener("didDismiss", () => t.remove()); };
 
 // category chips
 const catCount = {}; P.forEach(p => catCount[p.c] = (catCount[p.c] || 0) + 1);
-const chip = (k, label, n) => `<glass-button size="small" data-c="${k}" ${k === state.cat ? 'variant="prominent"' : ""}>${label} · ${n.toLocaleString("he")}</glass-button>`;
+const chip = (k, label, n) => `<ion-chip data-c="${k}" ${k === state.cat ? 'color="primary"' : 'outline="true"'}>${label} · ${n.toLocaleString("he")}</ion-chip>`;
 const drawChips = () => $("chips").innerHTML = chip("", "הכל", P.length) +
   Object.entries(CATS).filter(([k]) => catCount[k]).map(([k, v]) => chip(k, v, catCount[k])).join("");
 drawChips();
-$("chips").addEventListener("click", e => { const c = e.target.closest("glass-button"); if (!c) return;
-  state.cat = c.dataset.c; drawChips(); $("kosher-row").hidden = !FOOD.has(state.cat); refresh(); });
-$("kosher").addEventListener("change", e => { state.kosher = e.detail?.value ?? ""; refresh(); });
+$("chips").addEventListener("click", e => { const c = e.target.closest("ion-chip"); if (!c) return; state.cat = c.dataset.c; drawChips(); $("kosher-bar").hidden = !FOOD.has(state.cat); refresh(); });
+$("kosher").addEventListener("ionChange", e => { state.kosher = e.detail.value || ""; refresh(); });
 
 function current() {
   const q = state.q.trim().toLowerCase(), ks = FOOD.has(state.cat) ? state.kosher : "";
@@ -208,49 +170,47 @@ function item(p, i) {
   const nb = p.nb;
   const where = p.o && !p.b.length ? "קנייה אונליין"
     : nb ? (isFinite(p.dist) ? fmtKm(p.dist) + " · " : "") + esc(nb[2]) + (nb[4] ? " (משוער)" : "") : "";
-  const meta = [CATS[p.c], p.k && p.k !== "n" ? `<span class="ks">${KS[p.k]}</span>` : "", p.d.length > 1 ? p.d.length + " הטבות" : ""].filter(Boolean).join(" · ");
-  return `<button class="cell has-tile" data-i="${i}"><div class="pct ${tier(p.best)}">${fmtPct(p.best)}</div>
-    <div class="txt"><h2>${esc(p.n)}</h2><p>${meta}</p><p>${where}</p></div><ion-icon class="chev" name="chevron-back"></ion-icon></button>`;
+  const cards = (p.k && p.k !== "n" ? ` · <span class="ks">${KS[p.k]}</span>` : "") + (p.d.length > 1 ? ` · ${p.d.length} הטבות` : "");
+  return `<ion-item button="true" data-i="${i}">
+    <div class="pct ${tier(p.best)}" slot="start">${fmtPct(p.best)}</div>
+    <ion-label><h2>${esc(p.n)}</h2><p>${CATS[p.c]}${cards}</p><p>${where}</p></ion-label></ion-item>`;
 }
 function renderList(reset) {
-  if (reset) { state.shown = 50; scrollTo(0, 0); }
+  if (reset) { state.shown = 50; $("content").scrollToTop?.(0); }
   $("items").innerHTML = rows.length ? rows.slice(0, state.shown).map(item).join("")
-    : `<div class="empty">אין מקומות שמתאימים לסינון. נסו קטגוריה אחרת או נקו את החיפוש.</div>`;
-  $("count").textContent = rows.length.toLocaleString("he") + " מקומות";
+    : `<div class="empty"><ion-text color="medium">אין מקומות שמתאימים לסינון. נסו קטגוריה אחרת או נקו את החיפוש.</ion-text></div>`;
+  $("count").textContent = rows.length.toLocaleString("he") + " מקומות" + (state.sort === "dist" && !state.me ? " · בחרו מיקום כדי למיין לפי מרחק" : "");
+  $("inf").disabled = rows.length <= state.shown;
 }
-new IntersectionObserver(es => { if (es[0].isIntersecting && mode === "list" && rows.length > state.shown) { state.shown += 50; renderList(); } },
-  { rootMargin: "600px" }).observe($("more"));
-$("items").addEventListener("click", e => { const it = e.target.closest(".cell"); if (it) openSheet(rows[+it.dataset.i]); });
+$("inf").addEventListener("ionInfinite", e => { state.shown += 50; renderList(); e.target.complete(); });
+$("items").addEventListener("click", e => { const it = e.target.closest("ion-item"); if (it) openSheet(rows[+it.dataset.i]); });
 
 // details sheet
 const sheet = $("sheet");
-const cell = (body, end = "", href = "") => href
-  ? `<a class="cell" href="${href}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><span class="txt">${body}</span>${end}</a>`
-  : `<div class="cell"><span class="txt">${body}</span>${end}</div>`;
+Object.assign(sheet, { breakpoints: [0, 0.55, 1], initialBreakpoint: 0.55 });
+$("sheet-close").onclick = () => sheet.dismiss();
 function openSheet(p, b) {
   b = b || p.nb;
   const ll = b && b[0] != null ? `${b[0]},${b[1]}` : "";
   const branches = p.b.slice().sort((x, y) => state.me && x[0] != null && y[0] != null ? km(state.me, x) - km(state.me, y) : 0);
-  const ks = p.k ? KS[p.k] + (p.kc ? " · " + esc(p.kc) : "") : "";
   $("sheet-body").innerHTML = `
-    <div class="sh-head"><div class="pct ${tier(p.best)}">${fmtPct(p.best)}</div>
-      <div><h1>${esc(p.n)}</h1><p>${[CATS[p.c], p.o ? "גם אונליין" : "", ks].filter(Boolean).join(" · ")}</p></div></div>
-    <div class="actions">
-      ${ll ? `<glass-button variant="prominent" href="https://www.google.com/maps/search/?api=1&query=${ll}" target="_blank"><ion-icon slot="icon" name="navigate"></ion-icon>ניווט</glass-button>
-              <glass-button href="https://waze.com/ul?ll=${ll}&navigate=yes" target="_blank"><ion-icon slot="icon" name="car-outline"></ion-icon>Waze</glass-button>` : ""}
-      ${b && b[3] ? `<glass-button href="tel:${esc(b[3])}"><ion-icon slot="icon" name="call-outline"></ion-icon>${esc(b[3])}</glass-button>` : ""}
-      ${p.w ? `<glass-button href="${esc(p.w)}" target="_blank"><ion-icon slot="icon" name="globe-outline"></ion-icon>${p.src === "b" ? "פרטי ההטבה" : "לאתר"}</glass-button>` : ""}
+    <div class="sheet-head"><div class="pct ${tier(p.best)}">${fmtPct(p.best)}</div>
+      <div><h1>${esc(p.n)}</h1><ion-text color="medium">${CATS[p.c]}${p.o ? " · גם אונליין" : ""}${p.k ? " · " + KS[p.k] + (p.kc ? " (" + esc(p.kc) + ")" : "") : ""}</ion-text></div></div>
+    <div class="sheet-actions">
+      ${ll ? `<ion-button href="https://www.google.com/maps/search/?api=1&query=${ll}" target="_blank">ניווט</ion-button>
+              <ion-button fill="outline" href="https://waze.com/ul?ll=${ll}&navigate=yes" target="_blank">Waze</ion-button>` : ""}
+      ${b && b[3] ? `<ion-button fill="outline" href="tel:${esc(b[3])}">${esc(b[3])}</ion-button>` : ""}
+      ${p.w ? `<ion-button fill="outline" href="${esc(p.w)}" target="_blank">${p.src === "b" ? "פרטי ההטבה" : "לאתר"}</ion-button>` : ""}
     </div>
-    <p class="sub">הטבות</p>
-    <div class="group">${p.d.map(d => cell(esc(d[1]), `<b class="end" style="color:var(--label)">${fmtPct(d[0])}</b>`)).join("")}</div>
-    ${branches.length ? `<p class="sub" style="margin-top:18px">${branches.length > 1 ? branches.length + " סניפים" : "כתובת"}</p>
-      <div class="group">${branches.slice(0, 200).map(x => cell(esc(x[2]) + (x[4] ? " (מיקום משוער)" : ""),
-        state.me && x[0] != null ? `<span class="end">${fmtKm(km(state.me, x))}</span>` : "",
-        x[0] != null ? `https://www.google.com/maps/search/?api=1&query=${x[0]},${x[1]}` : "")).join("")}</div>` : ""}`;
-  $("sheet-body").scrollTop = 0;
-  sheet.setAttribute("open", "");
+    <ion-list inset="true"><ion-list-header><ion-label>הטבות</ion-label></ion-list-header>
+      ${p.d.map(d => `<ion-item><ion-label class="ion-text-wrap">${esc(d[1])}</ion-label><ion-note slot="end" color="dark"><b>${fmtPct(d[0])}</b></ion-note></ion-item>`).join("")}
+    </ion-list>
+    ${branches.length ? `<ion-list inset="true"><ion-list-header><ion-label>${branches.length > 1 ? branches.length + " סניפים" : "כתובת"}</ion-label></ion-list-header>
+      ${branches.slice(0, 200).map(x => `<ion-item ${x[0] != null ? `button="true" detail="false" href="https://www.google.com/maps/search/?api=1&query=${x[0]},${x[1]}" target="_blank"` : ""}>
+        <ion-label class="ion-text-wrap">${esc(x[2])}${x[4] ? " (מיקום משוער)" : ""}</ion-label>
+        ${state.me && x[0] != null ? `<ion-note slot="end">${fmtKm(km(state.me, x))}</ion-note>` : ""}</ion-item>`).join("")}</ion-list>` : ""}`;
+  sheet.present();
 }
-sheet.addEventListener("toggle", e => { if (e.target === sheet && e.detail && !e.detail.open) sheet.removeAttribute("open"); });
 
 // map
 let map, cluster, meMarker;
@@ -268,7 +228,7 @@ function renderMap() {
   }
   cluster.addLayers(ms);
   if (meMarker) meMarker.remove();
-  if (state.me) meMarker = L.marker(state.me, { icon: L.divIcon({ className: "", html: '<div class="me-dot"></div>', iconSize: [18, 18] }), zIndexOffset: 1000 }).addTo(map);
+  if (state.me) meMarker = L.marker(state.me, { icon: L.divIcon({ className: "", html: '<div class="me-dot"></div>', iconSize: [16, 16] }), zIndexOffset: 1000 }).addTo(map);
   setTimeout(() => map.invalidateSize(), 50);
 }
 
@@ -276,42 +236,27 @@ let mode = "list";
 function refresh() {
   rows = current();
   if (mode === "list") renderList(true); else renderMap();
-  $("where").textContent = state.me ? "ממיין לפי: " + state.meLabel : state.sort === "dist" ? "בחרו מיקום כדי למיין לפי מרחק" : "עוד לא נבחר מיקום";
+  $("where").textContent = state.me ? "ממיין לפי: " + state.meLabel : "עוד לא נבחר מיקום";
 }
-$("mode").addEventListener("change", e => {
-  mode = e.detail?.value || "list"; $("listview").hidden = mode !== "list"; $("map").hidden = mode !== "map";
-  document.querySelector(".edge").hidden = mode === "map"; refresh();
+$("mode").addEventListener("ionChange", e => {
+  mode = e.detail.value; $("listview").hidden = mode !== "list"; $("map").hidden = mode !== "map";
+  $("content").scrollY = mode === "list"; refresh();
 });
-
-// sort / filter menu
-function syncMenu() {
-  for (const it of $("filters").querySelectorAll("glass-menu-item")) {
-    const [k, v] = it.getAttribute("value").split(":");
-    it.toggleAttribute("checked", String(state[k]) === v);
-  }
-}
-$("filters").addEventListener("select", e => {
-  const [k, v] = String(e.detail?.value || "").split(":"); if (!k) return;
-  state[k] = k === "min" ? +v : v; syncMenu(); refresh();
-});
-syncMenu();
 
 function setMe(ll, label) {
-  Object.assign(state, { me: ll, meLabel: label, sort: "dist" }); syncMenu();
+  Object.assign(state, { me: ll, meLabel: label, sort: "dist" }); $("sort").value = "dist";
   try { localStorage.setItem("me", JSON.stringify({ ll, label })); } catch {}
   if (map) map.setView(ll, 14);
   refresh();
 }
-function locate() {
+$("gps").addEventListener("click", () => {
   if (!navigator.geolocation) return toast("הדפדפן לא תומך במיקום. הקלידו כתובת.");
   $("where").textContent = "מאתר מיקום…";
   navigator.geolocation.getCurrentPosition(pos => setMe([pos.coords.latitude, pos.coords.longitude], "המיקום הנוכחי"),
     () => { toast("לא התקבלה הרשאת מיקום. אפשר להקליד כתובת."); refresh(); }, { enableHighAccuracy: true, timeout: 15000 });
-}
-$("gps").addEventListener("click", locate);
-$("gps2").addEventListener("click", locate);
+});
 async function searchAddr() {
-  const a = $("addr").value.trim(); if (!a) return;
+  const a = String($("addr").value || "").trim(); if (!a) return;
   $("where").textContent = "מחפש כתובת…";
   try {
     const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&accept-language=he&q=" + encodeURIComponent(a)).then(r => r.json());
@@ -322,8 +267,12 @@ async function searchAddr() {
 $("addr-go").addEventListener("click", searchAddr);
 $("addr").addEventListener("keydown", e => { if (e.key === "Enter") searchAddr(); });
 
-let qT;
-$("q").addEventListener("input", e => { clearTimeout(qT); qT = setTimeout(() => { state.q = $("q").value || ""; refresh(); }, 200); });
+$("q").addEventListener("ionInput", e => { state.q = e.detail.value || ""; refresh(); });
+$("q").debounce = 200;
+$("sort").value = state.sort;
+$("sort").addEventListener("ionChange", e => { state.sort = e.detail.value; refresh(); });
+$("src").addEventListener("ionChange", e => { state.src = e.detail.value; refresh(); });
+$("minpct").addEventListener("ionChange", e => { state.min = +e.detail.value; refresh(); });
 refresh();
 }
 </script>
