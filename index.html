@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>איפה יש לי הנחה</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Secular+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+<style>
+:root{
+  --paper:#F1F3EC; --ink:#1D2416; --olive:#4A5A27; --olive-2:#6B7B45; --tag:#F5C518; --muted:#6E7664; --line:#D8DCCD; --card:#FFFFFF;
+  --display:"Secular One",system-ui,sans-serif; --body:"Assistant",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font:16px/1.5 var(--body);display:flex;flex-direction:column}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--olive);outline-offset:2px}
+
+header{background:var(--olive);color:#fff;padding:14px 16px 12px}
+.top{display:flex;align-items:center;gap:12px;max-width:1100px;margin:0 auto}
+h1{font:400 1.5rem/1.1 var(--display);margin:0;flex:1}
+h1 small{display:block;font:400 .85rem var(--body);opacity:.8;margin-top:2px}
+.modes{display:flex;background:rgba(0,0,0,.22);border-radius:999px;padding:3px}
+.modes button{border:0;background:none;color:#fff;padding:6px 16px;border-radius:999px;cursor:pointer;font-weight:600}
+.modes button[aria-pressed=true]{background:var(--tag);color:var(--ink)}
+
+.controls{max-width:1100px;margin:0 auto;padding:12px 16px 4px;display:grid;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row input[type=search],.row input[type=text]{flex:1;min-width:160px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.row select{padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.btn{border:1px solid var(--olive);background:var(--card);color:var(--olive);padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:600;white-space:nowrap}
+.btn.solid{background:var(--olive);color:#fff}
+.where{font-size:.9rem;color:var(--muted)}
+.where b{color:var(--ink)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);padding:5px 12px;border-radius:999px;cursor:pointer;font-size:.92rem}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip span{opacity:.6;font-size:.8rem;margin-inline-start:4px}
+
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+#list{max-width:1100px;width:100%;margin:0 auto;padding:4px 16px 40px}
+.count{color:var(--muted);font-size:.9rem;margin:6px 0 10px}
+.item{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start;background:var(--card);border-bottom:1px solid var(--line);padding:12px}
+.item:first-of-type{border-radius:12px 12px 0 0}
+.tag{position:relative;min-width:68px;text-align:center;background:var(--tag);color:var(--ink);font:400 1.45rem/1 var(--display);padding:10px 8px 8px 14px;clip-path:polygon(14px 0,100% 0,100% 100%,14px 100%,0 50%)}
+.tag::after{content:"";position:absolute;left:6px;top:50%;width:5px;height:5px;margin-top:-2.5px;border-radius:50%;background:var(--paper)}
+.tag.low{background:#E8E3C2}
+.name{font-weight:700;font-size:1.05rem;margin:0}
+.meta{color:var(--muted);font-size:.88rem}
+.meta .cat{color:var(--olive);font-weight:600}
+.deals{font-size:.88rem;margin-top:2px}
+.deals div::before{content:"✓ ";color:var(--olive)}
+.near{font-size:.9rem;margin-top:4px}
+.near .km{font-weight:700;color:var(--olive)}
+.links{display:flex;gap:12px;flex-wrap:wrap;font-size:.88rem;margin-top:4px}
+.links a{color:var(--olive)}
+details.br summary{cursor:pointer;color:var(--olive);font-size:.88rem}
+details.br ul{margin:4px 0 0;padding-inline-start:18px;font-size:.86rem;max-height:220px;overflow:auto}
+.more{display:block;margin:16px auto}
+.empty{padding:40px 0;text-align:center;color:var(--muted)}
+
+#map{flex:1;min-height:60vh}
+.hidden{display:none!important}
+.leaflet-popup-content{font:15px/1.45 var(--body);direction:rtl;text-align:right;margin:10px 14px}
+.pop-tag{display:inline-block;background:var(--tag);font:400 1.1rem var(--display);padding:2px 8px;border-radius:4px}
+.me-dot{width:16px;height:16px;border-radius:50%;background:#1E6FD9;border:3px solid #fff;box-shadow:0 0 0 2px #1E6FD9}
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.pin b{transform:rotate(45deg);font:400 .72rem var(--display);color:var(--ink)}
+.marker-cluster div{background:var(--olive)!important;color:#fff;font:700 .8rem var(--body)}
+.marker-cluster{background:rgba(74,90,39,.3)!important}
+@media (max-width:600px){h1{font-size:1.2rem}.tag{min-width:58px;font-size:1.2rem}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>איפה יש לי הנחה<small>כל ההטבות של בהצדעה בכרטיס: ארנקים דיגיטליים והנחות פלוס</small></h1>
+    <div class="modes" role="group" aria-label="תצוגה">
+      <button id="m-list" aria-pressed="true">רשימה</button>
+      <button id="m-map" aria-pressed="false">מפה</button>
+    </div>
+  </div>
+</header>
+
+<section class="controls">
+  <div class="row">
+    <input id="q" type="search" placeholder="חיפוש לפי שם, למשל ארומה, זארה, ספא…" aria-label="חיפוש">
+    <select id="sort" aria-label="מיון">
+      <option value="dist">הכי קרוב אליי</option>
+      <option value="pct">הנחה הכי גבוהה</option>
+      <option value="name">לפי שם</option>
+    </select>
+    <select id="src" aria-label="סוג הטבה">
+      <option value="">כל ההטבות</option>
+      <option value="w">ארנק דיגיטלי (7–20%)</option>
+      <option value="b">הנחות פלוס – MAX (במעמד החיוב)</option>
+    </select>
+    <select id="minpct" aria-label="הנחה מינימלית">
+      <option value="0">כל אחוז</option>
+      <option value="5">5% ומעלה</option>
+      <option value="10">10% ומעלה</option>
+      <option value="15">15% ומעלה</option>
+      <option value="20">20%</option>
+    </select>
+  </div>
+  <form class="row" id="addr-form">
+    <button type="button" class="btn solid" id="gps">📍 המיקום שלי</button>
+    <input id="addr" type="text" placeholder="או כתובת: הרצל 10, רחובות" aria-label="כתובת">
+    <button class="btn" type="submit">מיין לפי הכתובת</button>
+    <span class="where" id="where">עוד לא נבחר מיקום</span>
+  </form>
+  <div class="chips" id="chips" role="group" aria-label="קטגוריות"></div>
+</section>
+
+<main>
+  <div id="list"><p class="count" id="count"></p><div id="items"></div><button class="btn more hidden" id="more">הצג עוד</button></div>
+  <div id="map" class="hidden"></div>
+</main>
+
+<script src="places.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+const P = window.PLACES, CATS = window.CATS;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+P.forEach(p => { p.best = Math.max(...p.d.map(d => d[0])); p.key = (p.n + " " + (p.b.map(b => b[2]).join(" "))).toLowerCase(); });
+
+const state = { cat: "", q: "", sort: "pct", src: "", min: 0, me: null, meLabel: "", shown: 60 };
+try { const s = JSON.parse(localStorage.getItem("me")); if (s) { state.me = s.ll; state.meLabel = s.label; state.sort = "dist"; } } catch {}
+
+function km(a, b) {
+  const r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r;
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+const fmtKm = d => d < 1 ? Math.round(d * 1000) + " מ׳" : d.toFixed(d < 10 ? 1 : 0) + " ק״מ";
+const fmtPct = v => (Math.round(v * 10) / 10) + "%";
+
+// chips
+const catCount = {}; P.forEach(p => catCount[p.c] = (catCount[p.c] || 0) + 1);
+$("chips").innerHTML = `<button class="chip" data-c="" aria-pressed="true">הכל<span>${P.length}</span></button>` +
+  Object.entries(CATS).filter(([k]) => catCount[k]).map(([k, v]) => `<button class="chip" data-c="${k}" aria-pressed="false">${v}<span>${catCount[k]}</span></button>`).join("");
+$("chips").onclick = e => { const b = e.target.closest(".chip"); if (!b) return;
+  state.cat = b.dataset.c; document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c === b)); refresh(); };
+
+function filtered() {
+  const q = state.q.trim().toLowerCase();
+  return P.filter(p => (!state.cat || p.c === state.cat) && (!state.src || p.src === state.src) &&
+    p.best >= state.min && (!q || p.key.includes(q)));
+}
+function withDistance(list) {
+  list.forEach(p => { p.dist = Infinity; p.nb = null;
+    if (state.me) for (const b of p.b) if (b[0] != null) { const d = km(state.me, b); if (d < p.dist) { p.dist = d; p.nb = b; } }
+    if (!p.nb) p.nb = p.b.find(b => b[0] != null) || p.b[0] || null; });
+  const s = state.sort;
+  list.sort(s === "dist" && state.me ? (a, b) => a.dist - b.dist || b.best - a.best
+          : s === "name" ? (a, b) => a.n.localeCompare(b.n, "he") : (a, b) => b.best - a.best || a.n.localeCompare(b.n, "he"));
+  return list;
+}
+
+function row(p) {
+  const nb = p.nb, approx = nb && nb[4];
+  const near = p.o && !p.b.length ? `<div class="near">קנייה אונליין</div>`
+    : nb ? `<div class="near">${isFinite(p.dist) ? `<span class="km">${fmtKm(p.dist)}</span> · ` : ""}${esc(nb[2])}${approx ? " (מיקום משוער לפי עיר)" : ""}${nb[3] ? ` · <a href="tel:${esc(nb[3])}">${esc(nb[3])}</a>` : ""}</div>` : "";
+  const nav = nb && nb[0] != null ? `<a href="https://www.google.com/maps/search/?api=1&query=${nb[0]},${nb[1]}" target="_blank" rel="noopener">ניווט בגוגל מפות</a><a href="https://waze.com/ul?ll=${nb[0]},${nb[1]}&navigate=yes" target="_blank" rel="noopener">Waze</a>` : "";
+  const branches = p.b.length > 1 ? `<details class="br"><summary>${p.b.length} סניפים</summary><ul>${
+      p.b.slice().sort((a, b) => state.me && a[0] != null && b[0] != null ? km(state.me, a) - km(state.me, b) : 0)
+        .map(b => `<li>${esc(b[2])}${state.me && b[0] != null ? " · " + fmtKm(km(state.me, b)) : ""}</li>`).join("")}</ul></details>` : "";
+  return `<article class="item"><div class="tag ${p.best < 5 ? "low" : ""}">${fmtPct(p.best)}</div><div>
+    <h2 class="name">${esc(p.n)}</h2>
+    <div class="meta"><span class="cat">${CATS[p.c]}</span>${p.o && p.b.length ? " · גם אונליין" : ""}</div>
+    <div class="deals">${p.d.map(d => `<div>${fmtPct(d[0])} ${esc(d[1])}</div>`).join("")}</div>
+    ${near}<div class="links">${nav}${p.w ? `<a href="${esc(p.w)}" target="_blank" rel="noopener">${p.src === "b" ? "פרטי ההטבה" : "לאתר"}</a>` : ""}</div>
+    ${branches}</div></article>`;
+}
+
+let current = [];
+function renderList() {
+  $("items").innerHTML = current.length ? current.slice(0, state.shown).map(row).join("")
+    : `<p class="empty">אין מקומות שמתאימים לסינון. נסו קטגוריה אחרת או נקו את החיפוש.</p>`;
+  $("count").textContent = `${current.length.toLocaleString("he")} מקומות` + (state.sort === "dist" && !state.me ? " · בחרו מיקום כדי למיין לפי מרחק" : "");
+  $("more").classList.toggle("hidden", current.length <= state.shown);
+}
+$("more").onclick = () => { state.shown += 60; renderList(); };
+
+// map
+let map, cluster, meMarker;
+function pinColor(v) { return v >= 15 ? "#F5C518" : v >= 7 ? "#B9CC6E" : "#E3E1CF"; }
+function ensureMap() {
+  if (map) return;
+  map = L.map("map", { zoomControl: true }).setView(state.me || [32.0, 34.85], state.me ? 13 : 9);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(map);
+  cluster = L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 50 }).addTo(map);
+}
+function popup(p, b) {
+  return `<div class="pop-tag">${fmtPct(p.best)}</div> <b>${esc(p.n)}</b><br><span style="color:#4A5A27">${CATS[p.c]}</span><br>` +
+    p.d.map(d => `${fmtPct(d[0])} ${esc(d[1])}`).join("<br>") + `<br>${esc(b[2])}${b[4] ? " (משוער)" : ""}` +
+    (b[3] ? `<br><a href="tel:${esc(b[3])}">${esc(b[3])}</a>` : "") +
+    `<br><a href="https://www.google.com/maps/search/?api=1&query=${b[0]},${b[1]}" target="_blank" rel="noopener">ניווט</a>` +
+    (p.w ? ` · <a href="${esc(p.w)}" target="_blank" rel="noopener">${p.src === "b" ? "פרטי ההטבה" : "לאתר"}</a>` : "");
+}
+function renderMap() {
+  ensureMap(); cluster.clearLayers();
+  const ms = [];
+  for (const p of current) for (const b of p.b) if (b[0] != null) {
+    const icon = L.divIcon({ className: "", html: `<div class="pin" style="background:${pinColor(p.best)}"><b>${Math.round(p.best)}</b></div>`, iconSize: [30, 30], iconAnchor: [15, 30], popupAnchor: [0, -28] });
+    ms.push(L.marker([b[0], b[1]], { icon, title: p.n }).bindPopup(() => popup(p, b)));
+  }
+  cluster.addLayers(ms);
+  if (meMarker) meMarker.remove();
+  if (state.me) meMarker = L.marker(state.me, { icon: L.divIcon({ className: "", html: '<div class="me-dot"></div>', iconSize: [16, 16] }), zIndexOffset: 1000 }).addTo(map).bindPopup("אתם כאן");
+  setTimeout(() => map.invalidateSize(), 0);
+}
+
+let mode = "list";
+function refresh() {
+  state.shown = 60;
+  current = withDistance(filtered());
+  if (mode === "list") renderList(); else renderMap();
+  $("where").innerHTML = state.me ? `ממיין לפי: <b>${esc(state.meLabel)}</b>` : "עוד לא נבחר מיקום";
+}
+function setMode(m) {
+  mode = m; $("m-list").setAttribute("aria-pressed", m === "list"); $("m-map").setAttribute("aria-pressed", m === "map");
+  $("list").classList.toggle("hidden", m !== "list"); $("map").classList.toggle("hidden", m !== "map"); refresh();
+}
+$("m-list").onclick = () => setMode("list"); $("m-map").onclick = () => setMode("map");
+
+function setMe(ll, label) {
+  state.me = ll; state.meLabel = label; state.sort = "dist"; $("sort").value = "dist";
+  localStorage.setItem("me", JSON.stringify({ ll, label }));
+  if (map) map.setView(ll, 14);
+  refresh();
+}
+$("gps").onclick = () => {
+  if (!navigator.geolocation) return $("where").textContent = "הדפדפן לא תומך במיקום. הקלידו כתובת.";
+  $("where").textContent = "מאתר מיקום…";
+  navigator.geolocation.getCurrentPosition(pos => setMe([pos.coords.latitude, pos.coords.longitude], "המיקום הנוכחי"),
+    () => $("where").textContent = "לא התקבלה הרשאת מיקום. אפשר להקליד כתובת.", { enableHighAccuracy: true, timeout: 15000 });
+};
+$("addr-form").onsubmit = async e => {
+  e.preventDefault(); const a = $("addr").value.trim(); if (!a) return;
+  $("where").textContent = "מחפש כתובת…";
+  try {
+    const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=il&accept-language=he&q=" + encodeURIComponent(a)).then(r => r.json());
+    if (!r.length) return $("where").textContent = "הכתובת לא נמצאה. נסו רחוב, מספר ועיר.";
+    setMe([+r[0].lat, +r[0].lon], a);
+  } catch { $("where").textContent = "החיפוש נכשל. בדקו חיבור לאינטרנט ונסו שוב."; }
+};
+
+let t; $("q").oninput = e => { clearTimeout(t); t = setTimeout(() => { state.q = e.target.value; refresh(); }, 150); };
+$("sort").value = state.sort;
+$("sort").onchange = e => { state.sort = e.target.value; refresh(); };
+$("src").onchange = e => { state.src = e.target.value; refresh(); };
+$("minpct").onchange = e => { state.min = +e.target.value; refresh(); };
+refresh();
+</script>
+</body>
+</html>
