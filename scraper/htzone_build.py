@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Build htzone.js from scraper/htzone_raw.tsv.
+
+htzone.js holds the HTZone (הייטקזון) voucher places as window.HTZ and merges
+them into window.PLACES when the page loads. It does not touch places.js, so
+the regular build can rebuild places.js without losing HTZone.
+
+Locations come from places.js itself: an exact street + number + city match
+uses that branch's coordinates, otherwise the street or the city's centre is
+used and the branch is marked approximate ("משוער").
+
+Usage (from the repo root):
+    python3 scraper/htzone_build.py            # reads scraper/htzone_raw.tsv
+    python3 scraper/htzone_build.py other.tsv  # or another raw file
+"""
+import csv, json, re, statistics, sys
+from collections import defaultdict
+from pathlib import Path
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parent.parent
+RAW = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "scraper" / "htzone_raw.tsv"
+PCT = 20  # PRO² members pay 20% less for the voucher; the regular price has no discount
+ZONE_NAMES = {"E": "EatZone", "K": "KosherZone", "A": "All-InZone"}
+
+# ---------- places.js ----------
+def load_places():
+    txt = (ROOT / "places.js").read_text(encoding="utf-8")
+    m = re.search(r"window\.PLACES\s*=\s*(\[.*\]);?\s*$", txt, re.S)
+    return json.loads(m.group(1))
+
+def norm(s):
+    s = re.sub(r"[‎‏⁦⁩​]", "", s or "")
+    s = s.replace("״", '"').replace("׳", "'")
+    s = re.sub(r"[\"'`.,;:()\[\]|/\\\-–]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+CITY_FIX = {"תל אביב יפו": "תל אביב", "ת א": "תל אביב", "תא": "תל אביב", "יפו": "תל אביב",
+            "תל אביב  יפו": "תל אביב", "קרית": "קריית"}
+def ncity(c):
+    c = norm(c)
+    c = re.sub(r"^(קיבוץ|מושב|מושבה|כפר הנופש|ישוב|יישוב)\s+", "", c)
+    c = c.replace("קרית ", "קריית ")
+    return CITY_FIX.get(c, c)
+
+def build_geo(places):
+    exact, street, city = {}, defaultdict(list), defaultdict(list)
+    for p in places:
+        for b in p.get("b") or []:
+            if b[0] is None or len(b) < 3: continue
+            approx = len(b) > 4 and bool(b[4])
+            a = b[2] or ""
+            if "," not in a: continue
+            st, c = a.rsplit(",", 1)
+            c = ncity(c)
+            if not c: continue
+            city[c].append((b[0], b[1]))
+            if approx: continue
+            m = re.match(r"^(.*?)\s*(\d+)\s*$", norm(st))
+            if m:
+                exact[(norm(m.group(1)), m.group(2), c)] = (b[0], b[1])
+                street[(norm(m.group(1)), c)].append((b[0], b[1]))
+    med = lambda pts: (round(statistics.median(x for x, _ in pts), 6), round(statistics.median(y for _, y in pts), 6))
+    return exact, {k: med(v) for k, v in street.items()}, {k: med(v) for k, v in city.items() if len(v) >= 2}
+
+def geocode(addr, geo):
+    exact, street, city = geo
+    a = norm(re.sub(r"\(.*?\)", " ", addr))
+    if not a or "פריסה ארצית" in a: return None
+    a = ncity(a) if a.split(" ")[0] in ("קיבוץ", "מושב", "מושבה") else a
+    words = a.split(" ")
+    # find the city: the longest run of words at the end (or anywhere) that is a known city
+    best = None
+    for i in range(len(words)):
+        for j in range(len(words), i, -1):
+            c = ncity(" ".join(words[i:j]))
+            if c in city and (best is None or j - i > best[1] - best[0] or (j - i == best[1] - best[0] and j > best[1])):
+                best = (i, j, c)
+    if not best: return None
+    i, j, c = best
+    st = " ".join(words[:i]).strip()
+    m = re.match(r"^(?:רחוב |רח |שד |שדרות )?(.*?)\s*(\d+)\s*$", st)
+    if m:
+        s, n = norm(m.group(1)), m.group(2)
+        if (s, n, c) in exact: return exact[(s, n, c)] + (False,)
+        if (s, c) in street: return street[(s, c)] + (True,)
+    return city[c] + (True,)
+
+# ---------- categories ----------
+RULES = [
+    ("cafe", r"קפה|cafe|coffee|קונדיטור|גלידה|ice ?cream|מאפי|בייקרי|bakery|פטיסרי|עוגיות|cookies|pretzel|מלבייה|שוקולד"),
+    ("travel", r"מלון|hotel|צימר|סוויט|וילה|villa|כפר הנופש|בקתות|נופש|ריטריט|אכסני|דירות|camp|קמפינג|חופשה|guest ?house|inn\b"),
+    ("beauty", r"ספא|spa|קוסמטי|cosmetic|טיפוח|איפור|שיער|hair|ציפורנ|עיסוי|סבון|savon|soap|בושם|ריח"),
+    ("kids", r"תינוק|baby|ילדים|kids|משחקי|צעצוע|הנקה|moms|לידה|הורים טריים"),
+    ("leisure", r"פארק|park|מוזיאון|museum|באולינג|bowling|אסקייפ|escape|סדנ|workshop|קיר טיפוס|טיפוס|אקסטרים|extreme|טיול|tours?\b|סיור|חוות|farm|ג'אמפ|jump|לייזר|נינג'ה|ninja|קרח|גלריה|gallery|יאכטה|sail|שייט|סוסים|תיירות|אטרקצי|מדיטק|יוגה|מקעקע|קורס|school|בית ספר|צילום|אתגר|מתגלגלים|pub crawl"),
+    ("grocery", r"יקב|winery|(?<![א-ת])יין|יינות|wine|בירה|beer|גבינ|מעדני|deli|(?<![א-ת])משק(?![א-ת])|תבלינ|דבש|distillery|מזקק|cold pressed|jusa|מיץ|קוקטייל"),
+    ("fashion", r"תכשיט|jewel|אופנ|fashion|בגד|ביגוד|שמל|תיק|bags?\b|נעל|shoe|הלבשה|הלבשה תחתונה|גרביים|כובע|משקפי שמש|שעונ|watch|bracelet|צמיד|superdry|bimba|adidas|אדידס|לבוש|leather|עור"),
+    ("home", r"ריהוט|רהיט|furniture|מגבות|towel|מצעים|bedding|linen|בית|home|עיצוב|design|קרמיק|ceram|כלי|נדנד|swing|ערסל|שטיח|תאורה|מנורה|בטון|עץ|wood|ארונות|משתלה|משתלת|גן|garden|טקסטיל|textile|פופים|מטבח"),
+    ("health", r"ספורט|sport|כושר|fitness|פילאטיס|משקפ|אופטיק|לייזר רפואי|b-cure|רפוא|מרפא|צמחי מרפא|active|motion"),
+    ("tech", r"אלקטרוני|מחשב|סלולר|גאדג|smart|חכמים|tech"),
+]
+FOOD_TERMS = r"במסעדה|מסעד|ביסטרו|bistro|בורגר|burger|המבורגר|פיצה|pizza|סושי|sushi|בר\b|bar\b|grill|גריל|שווארמה|פלאפל|מטבח|kitchen|טאקו|מקסיקנ|איטלקי|ראמן|נודלס|שף|chef|דגים|בשרים|סטייקיה|steak|לאונג'|lounge|פאב|pub"
+
+def category(r, known):
+    name, terms, zones = r["name"].lower(), r["terms"].lower(), r["zones"]
+    text = name + " " + terms
+    for k in (nk(r["name"]), alias(r["name"])):
+        if k in known: return known[k]
+    if re.search(r"קפה|cafe|coffee|קונדיטור|גלידה|מאפי|bakery|cookies|pretzel|מלבייה", name): return "cafe"
+    if "E" in zones or re.search(FOOD_TERMS, text): return "food"
+    for cat, rx in RULES:
+        if re.search(rx, name): return cat
+    if r["online"] and not r["location"]: return "online"
+    return "other"
+
+def kosher(r):
+    t = r["name"] + " " + r["terms"]
+    if re.search(r"לא כשר", t): return "n"
+    if "K" in r["zones"] or re.search(r"כשר", t): return "k"
+    return None
+
+def nk(s):
+    s = re.sub(r"\(.*?\)", " ", re.sub(r"[\u200e\u200f\u2066\u2069\u200b]", "", s or "").lower())
+    return re.sub(r"[\s\-–'\"״׳.,&!]+", "", s)
+
+def alias(s):
+    s = re.sub(r"\(.*?\)", " ", re.sub(r"[\u200e\u200f\u2066\u2069\u200b]", "", s or "").lower())
+    return nk(re.sub(r"^(רשת|מסעדת|מסעדות)\s+", "", s.split(" - ")[0].strip()))
+
+def known_categories(places):
+    """Category of a business that places.js already has, by name (same matching as htzone_merge.js)."""
+    known = {}
+    for p in places:
+        for k in (nk(p["n"]), alias(p["n"])):
+            if len(k) >= 3: known.setdefault(k, p["c"])
+    return known
+
+def host(u):
+    try: h = urlsplit(u).netloc.lower()
+    except ValueError: return ""
+    return h[4:] if h.startswith("www.") else h
+
+def label(r):
+    zs = " / ".join(ZONE_NAMES[z] for z in "EKA" if z in r["zones"])
+    s = f"הייטקזון – שובר {zs}: {PCT}% הנחה במחיר PRO² (במחיר רגיל אין הנחה)"
+    if r["terms"]: s += " · " + r["terms"][:120]
+    return s
+
+def main():
+    places = load_places()
+    geo = build_geo(places)
+    known = known_categories(places)
+    rows = list(csv.DictReader(RAW.open(encoding="utf-8"), delimiter="\t"))
+    out, stats = [], defaultdict(int)
+    for r in rows:
+        r = {k: (v or "").strip() for k, v in r.items()}
+        b = []
+        if r["location"]:
+            g = geocode(r["location"], geo)
+            stats["geo_" + ("none" if not g else "approx" if g[2] else "exact")] += 1
+            if g: b.append([g[0], g[1], r["location"], r["phone"], g[2]])
+        else:
+            stats["no_location"] += 1
+        e = {"n": r["name"], "c": category(r, known), "d": [[PCT, label(r)]], "w": r["website"],
+             "o": bool(r["online"]), "b": b, "z": r["zones"]}
+        if not b and (r["location"] or r["phone"]):
+            b.append([None, None, r["location"], r["phone"], False])  # shown in the list, not on the map
+        k = kosher(r)
+        if k and e["c"] in ("food", "cafe", "grocery"): e["k"] = k
+        out.append(e)
+        stats["cat_" + e["c"]] += 1
+    js = ("// Generated by scraper/htzone_build.py from scraper/htzone_raw.tsv. Do not edit by hand.\n"
+          "window.HTZ=" + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n"
+          + (ROOT / "scraper" / "htzone_merge.js").read_text(encoding="utf-8"))
+    (ROOT / "htzone.js").write_text(js, encoding="utf-8")
+    print(f"htzone.js: {len(out)} places")
+    for k in sorted(stats): print(f"  {k}: {stats[k]}")
+
+if __name__ == "__main__":
+    main()

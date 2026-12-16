@@ -91,8 +91,9 @@ ion-label h2{font-weight:600!important}
         <ion-item>
           <ion-select id="src" label="סוג הטבה" interface="action-sheet" cancel-text="ביטול" value="">
             <ion-select-option value="">הכל</ion-select-option>
-            <ion-select-option value="w">ארנק דיגיטלי (7–20%)</ion-select-option>
+            <ion-select-option value="w">בהצדעה (7–20%)</ion-select-option>
             <ion-select-option value="b">הנחות פלוס – MAX</ion-select-option>
+            <ion-select-option value="h">הייטקזון – PRO² (20%)</ion-select-option>
           </ion-select>
         </ion-item>
         <ion-item>
@@ -122,6 +123,7 @@ ion-label h2{font-weight:600!important}
 </ion-app>
 
 <script src="places.js?v=1797427978"></script>
+<script src="htzone.js?v=1797416558"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script>
@@ -154,7 +156,7 @@ $("kosher").addEventListener("ionChange", e => { state.kosher = e.detail.value |
 
 function current() {
   const q = state.q.trim().toLowerCase(), ks = FOOD.has(state.cat) ? state.kosher : "";
-  const list = P.filter(p => (!state.cat || p.c === state.cat) && (!state.src || p.src === state.src) && p.best >= state.min && (!q || p.key.includes(q))
+  const list = P.filter(p => (!state.cat || p.c === state.cat) && (!state.src || (p.ss || [p.src]).includes(state.src)) && p.best >= state.min && (!q || p.key.includes(q))
     && (!ks || (ks === "k" ? p.k === "k" || p.k === "p" : p.k === "n")));
   for (const p of list) { p.dist = Infinity; p.nb = null;
     if (state.me) for (const b of p.b) if (b[0] != null) { const d = km(state.me, b); if (d < p.dist) { p.dist = d; p.nb = b; } }

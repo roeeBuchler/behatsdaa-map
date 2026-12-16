@@ -127,8 +127,9 @@ m3e-bottom-sheet{right:auto;left:50%}
     <div class="flt"><label>סוג הטבה</label>
       <m3e-segmented-button id="f-src">
         <m3e-button-segment value="">הכל</m3e-button-segment>
-        <m3e-button-segment value="w">ארנק דיגיטלי</m3e-button-segment>
+        <m3e-button-segment value="w">בהצדעה</m3e-button-segment>
         <m3e-button-segment value="b">הנחות פלוס</m3e-button-segment>
+        <m3e-button-segment value="h">הייטקזון</m3e-button-segment>
       </m3e-segmented-button></div>
     <div class="flt"><label>הנחה מינימלית</label>
       <m3e-segmented-button id="f-min">
@@ -143,6 +144,7 @@ m3e-bottom-sheet{right:auto;left:50%}
 </m3e-theme>
 
 <script src="places.js?v=1797427978"></script>
+<script src="htzone.js?v=1797416558"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script>
@@ -182,7 +184,7 @@ $("kosher").addEventListener("change", () => { state.kosher = segVal($("kosher")
 
 function current() {
   const q = state.q.trim().toLowerCase(), ks = FOOD.has(state.cat) ? state.kosher : "";
-  const list = P.filter(p => (!state.cat || p.c === state.cat) && (!state.src || p.src === state.src) && p.best >= state.min && (!q || p.key.includes(q))
+  const list = P.filter(p => (!state.cat || p.c === state.cat) && (!state.src || (p.ss || [p.src]).includes(state.src)) && p.best >= state.min && (!q || p.key.includes(q))
     && (!ks || (ks === "k" ? p.k === "k" || p.k === "p" : p.k === "n")));
   for (const p of list) { p.dist = Infinity; p.nb = null;
     if (state.me) for (const b of p.b) if (b[0] != null) { const d = km(state.me, b); if (d < p.dist) { p.dist = d; p.nb = b; } }
