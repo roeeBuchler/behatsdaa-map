@@ -108,8 +108,15 @@ RULES = [
 ]
 FOOD_TERMS = r"במסעדה|מסעד|ביסטרו|bistro|בורגר|burger|המבורגר|פיצה|pizza|סושי|sushi|בר\b|bar\b|grill|גריל|שווארמה|פלאפל|מטבח|kitchen|טאקו|מקסיקנ|איטלקי|ראמן|נודלס|שף|chef|דגים|בשרים|סטייקיה|steak|לאונג'|lounge|פאב|pub"
 
+# filed under food by the source but plainly not a restaurant or cafe (same list in the parent project's build.py)
+NOT_FOOD = [("home", r"^משתל"), ("health", r"הולמס פלייס|holmes place"), ("grocery", r"מלכת הבירה"),
+            ("leisure", r"באולינג|bowling|חוויה במשק|המצפה התת ימי|פארק רוי בוי|דני בוי")]
+def not_food(name):
+    return next((c for c, rx in NOT_FOOD if re.search(rx, name or "", re.I)), None)
+
 def category(r, known):
     name, terms, zones = r["name"].lower(), r["terms"].lower(), r["zones"].split("|")
+    if not_food(r["name"]): return not_food(r["name"])
     text = name + " " + terms
     for k in (nk(r["name"]), alias(r["name"])):
         if k in known: return known[k]
