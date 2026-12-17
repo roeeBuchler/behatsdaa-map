@@ -24,7 +24,8 @@ m3e-theme{display:block;min-height:100vh;font-family:var(--font)}
 .top{position:sticky;top:0;z-index:10;background:var(--md-sys-color-surface);padding:calc(env(safe-area-inset-top) + 12px) 16px 8px;padding-inline:max(16px, calc(50% - 364px))}
 #q-bar{width:100%}
 #q{font:inherit}
-.chips{overflow-x:auto;scrollbar-width:none;margin:12px -16px 0;padding:0 16px}
+/* sideways only: the chips' 48px touch targets stick out of the 32px row, which made it scroll up/down too */
+.chips{overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior:contain;scrollbar-width:none;margin:4px -16px -4px;padding:8px 16px}
 .chips::-webkit-scrollbar{display:none}
 #chips{flex-wrap:nowrap;width:max-content}
 #kosher-row{margin-top:10px}
