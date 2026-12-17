@@ -199,7 +199,7 @@ const queryTests = () => fold(state.q).trim().split(" ").filter(Boolean).map(wor
 function match(p, q, cat) {
   const ks = FOOD.has(cat) ? state.kosher : "";
   return (!cat || p.c === cat) && (!state.src || (p.ss || [p.src]).includes(state.src)) && p.best >= state.min && q.every(t => t(p.key))
-    && (!ks || (ks === "k" ? p.k === "k" || p.k === "p" : p.k === "n"));
+    && (!ks || !p.k || (ks === "k" ? p.k === "k" || p.k === "p" : p.k === "n"));  // unknown kashrut shows under both
 }
 // chip counts follow the other filters (source, minimum %, kosher, search); a chip with nothing left hides unless it is selected
 function updateChips(q) {
@@ -225,7 +225,9 @@ function item(p, i) {
   const nb = p.nb;
   const where = p.o && !p.b.length ? "קנייה אונליין"
     : nb ? (isFinite(p.dist) ? fmtKm(p.dist) + " · " : "") + esc(nb[2]) + (nb[4] ? " (משוער)" : "") : "";
-  const meta = [CATS[p.c], p.k && p.k !== "n" ? `<span class="ks">${KS[p.k]}</span>` : "", p.d.length > 1 ? p.d.length + " הטבות" : ""].filter(Boolean).join(" · ");
+  // with a kosher filter on, every row says which it is, so confirmed and unknown places can be told apart
+  const kl = p.k && p.k !== "n" ? `<span class="ks">${KS[p.k]}</span>` : state.kosher && FOOD.has(state.cat) ? (p.k ? KS[p.k] : "כשרות לא ידועה") : "";
+  const meta = [CATS[p.c], kl, p.d.length > 1 ? p.d.length + " הטבות" : ""].filter(Boolean).join(" · ");
   return `<m3e-list-action data-i="${i}"><div slot="leading" class="pct ${tier(p.best)}">${fmtPct(p.best)}</div>${esc(p.n)}
     <span slot="supporting-text"><span class="sup">${meta}</span><span class="sup">${where}</span></span></m3e-list-action>`;
 }
