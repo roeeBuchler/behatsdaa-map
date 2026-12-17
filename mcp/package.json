@@ -1,0 +1,17 @@
+{
+  "name": "discount-map-mcp",
+  "version": "1.0.0",
+  "description": "Remote MCP server for the discount map (Behatsdaa, Be-Plus, HTZone), on Cloudflare Workers",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "data": "node scripts/build-data.mjs",
+    "dev": "npm run data && wrangler dev --port 8787",
+    "test": "node test/smoke.mjs",
+    "deploy": "npm run data && wrangler deploy"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.20.0",
+    "wrangler": "^4.40.0"
+  }
+}

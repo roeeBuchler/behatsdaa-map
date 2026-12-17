@@ -1,0 +1,369 @@
+// Remote MCP server (streamable HTTP, JSON responses, no sessions) for the
+// "איפה יש לי הנחה" discount map: https://roeebuchler.github.io/behatsdaa-map/
+// Read-only. The data is bundled from the site's places.js + htzone.js by
+// scripts/build-data.mjs, so a redeploy picks up new data.
+
+import DATA from "./data.json";
+
+const SITE = "https://roeebuchler.github.io/behatsdaa-map/";
+const SERVER_INFO = { name: "discount-map", title: "איפה יש לי הנחה – מפת הנחות", version: "1.0.0" };
+const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const MAX_BODY_BYTES = 64 * 1024;
+
+const SOURCES = { w: "בהצדעה", b: "הנחות פלוס", h: "הייטקזון" };
+const SOURCE_ALIASES = {
+  w: "w", behatsdaa: "w", "בהצדעה": "w",
+  b: "b", "be-plus": "b", beplus: "b", "hanachot plus": "b", "הנחות פלוס": "b",
+  h: "h", htzone: "h", "הייטקזון": "h", "הייטק זון": "h",
+};
+const KS = { k: "כשר", p: "כשר בחלק מהסניפים", n: "לא כשר" };
+const CATS = DATA.cats;
+
+// ---------------------------------------------------------------------------
+// Search helpers (same folding and Hebrew→English matching as the site)
+// ---------------------------------------------------------------------------
+
+const fold = s => String(s || "").toLowerCase().replace(/[\u0591-\u05C7"'`׳״\-–.,()]/g, "")
+  .replace(/יי/g, "י").replace(/וו/g, "ו").replace(/\s+/g, " ");
+const HE2LAT = { א: "[aeio]?", ב: "(b|v)", ג: "(g|j)", ד: "d", ה: "[hae]?", ו: "[ouvw]?", ז: "z", ח: "(ch|kh|h)", ט: "t", י: "[iyej]?",
+  כ: "(k|c|ch|kh)", ך: "(k|c|ch|kh)", ל: "l", מ: "m", ם: "m", נ: "n", ן: "n", ס: "(s|c)", ע: "[aeio]?", פ: "(p|f|ph)", ף: "(p|f|ph)",
+  צ: "(tz|ts|z|c)", ץ: "(tz|ts|z|c)", ק: "(k|c|q|ck)", ר: "r", ש: "(sh|s)", ת: "(t|th)" };
+// A test gets the folded text and its Latin-letter words only (the English-spelling regex can only match those,
+// and most places have none, which keeps a search cheap).
+const latin = k => (k.match(/[a-z]+/g) || []).join(" ");
+const wordTest = w => {
+  if (!/^[א-ת]{3,}$/.test(w)) return (k) => k.includes(w);
+  const rx = new RegExp("(?<![a-z])" + [...w].map(c => HE2LAT[c]).join("[aeiouy]?") + "(?![a-z])", "g");
+  return (k, l) => k.includes(w) || (l !== "" && [...(l ?? k).matchAll(rx)].some(m => m[0].length >= w.length));
+};
+const queryTests = q => fold(q).trim().split(" ").filter(Boolean).map(wordTest);
+
+const km = (a, b) => {
+  const r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r;
+  return 12742 * Math.asin(Math.sqrt(Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2));
+};
+const HE = new Intl.Collator("he");
+const round = (v, n = 1) => Math.round(v * 10 ** n) / 10 ** n;
+
+const P = DATA.places;
+const BY_ID = new Map();
+for (const p of P) {
+  p.best = Math.max(...p.d.map(d => d[0]));
+  p.key = fold(p.n + " " + p.b.map(b => b[2]).join(" "));
+  p.keyL = latin(p.key);
+  p.addrKey = fold(p.b.map(b => b[2]).join(" | "));
+  p.addrL = latin(p.addrKey);
+  BY_ID.set(p.id, p);
+}
+// sorted once at startup, so a search only filters (filter keeps the order)
+const BY_DISCOUNT = P.slice().sort((x, y) => y.best - x.best || HE.compare(x.n, y.n));
+const BY_NAME = P.slice().sort((x, y) => !x.n.trim() - !y.n.trim() || HE.compare(x.n, y.n));
+
+class UserError extends Error {}
+
+function catKey(v) {
+  if (v == null || v === "") return "";
+  const s = String(v).trim();
+  if (CATS[s]) return s;
+  const hit = Object.entries(CATS).find(([, he]) => he === s || fold(he).includes(fold(s)));
+  if (hit) return hit[0];
+  throw new UserError(`Unknown category "${s}". Use list_categories to see them.`);
+}
+function srcKey(v) {
+  if (v == null || v === "") return "";
+  const s = SOURCE_ALIASES[String(v).trim().toLowerCase()];
+  if (!s) throw new UserError(`Unknown source "${v}". Use behatsdaa, be-plus or htzone.`);
+  return s;
+}
+const num = (v, def, min, max) => {
+  if (v == null || v === "") return def;
+  const n = Number(v);
+  if (!Number.isFinite(n)) throw new UserError(`Expected a number, got "${v}"`);
+  return Math.min(max, Math.max(min, n));
+};
+
+// filters shared by search_deals and find_nearby
+function filterFn(a) {
+  const q = queryTests(a.query || "");
+  const cat = catKey(a.category);
+  const src = srcKey(a.source);
+  const min = num(a.min_discount, 0, 0, 100);
+  const kosher = a.kosher || "";
+  if (kosher && !["kosher", "not_kosher"].includes(kosher)) throw new UserError('kosher must be "kosher" or "not_kosher"');
+  const withUnknown = !!a.include_unknown_kashrut;
+  const city = a.city ? queryTests(a.city) : null;
+  const online = a.online;
+  return p => (!cat || p.c === cat)
+    && (!src || p.ss.includes(src))
+    && p.best >= min
+    && (online == null || !!p.o === !!online)
+    && q.every(t => t(p.key, p.keyL))
+    && (!city || city.every(t => t(p.addrKey, p.addrL)))
+    && (!kosher || (!p.k ? withUnknown : kosher === "kosher" ? p.k === "k" || p.k === "p" : p.k === "n"));
+}
+
+const branchOut = (b, me) => {
+  const o = { address: b[2] || null };
+  if (b[3]) o.phone = b[3];
+  if (b[0] != null) { o.lat = b[0]; o.lng = b[1]; }
+  if (b[4]) o.approximate_location = true;
+  if (me && b[0] != null) o.distance_km = round(km(me, b), 2);
+  return o;
+};
+function placeOut(p, { me, maxBranches = 3, full = false } = {}) {
+  let br = p.b;
+  if (me) br = br.filter(b => b[0] != null).sort((x, y) => km(me, x) - km(me, y)).concat(br.filter(b => b[0] == null));
+  const o = {
+    id: p.id,
+    name: p.n,
+    category: CATS[p.c] || p.c,
+    best_discount_percent: p.best,
+    discounts: p.d.map(([pct, label]) => ({ percent: pct, terms: label })),
+    sources: p.ss.map(s => SOURCES[s] || s),
+    online: p.o,
+  };
+  if (p.k) o.kashrut = KS[p.k] + (p.kc ? ` (${p.kc})` : "");
+  if (p.w) o.website = /^https?:\/\//i.test(p.w) ? p.w : "https://" + p.w;
+  o.branch_count = p.b.length;
+  o.branches = br.slice(0, maxBranches).map(b => branchOut(b, me));
+  if (full) {
+    o.branches.forEach((b, i) => { if (b.lat != null) b.google_maps = `https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lng}`; });
+    if (p.l) o.logo = p.l;
+  }
+  return o;
+}
+
+async function geocode(address) {
+  const u = new URL("https://nominatim.openstreetmap.org/search");
+  u.search = new URLSearchParams({ q: address, format: "jsonv2", limit: "1", countrycodes: "il", "accept-language": "he" });
+  let r;
+  try {
+    r = await fetch(u, { headers: { "user-agent": "discount-map-mcp/1.0 (" + SITE + ")" } });
+  } catch { throw new UserError("Address lookup failed. Pass latitude and longitude instead."); }
+  if (!r.ok) throw new UserError(`Address lookup failed (${r.status}). Pass latitude and longitude instead.`);
+  const j = await r.json();
+  if (!j.length) throw new UserError(`Address not found: "${address}". Try a simpler address or pass latitude and longitude.`);
+  return { ll: [Number(j[0].lat), Number(j[0].lon)], label: j[0].display_name };
+}
+
+// ---------------------------------------------------------------------------
+// Tools
+// ---------------------------------------------------------------------------
+
+const FILTER_PROPS = {
+  query: { type: "string", description: "Words to find in the business name or branch address, Hebrew or English, e.g. \"ארומה\" or \"מושיק תל אביב\". Every word must match. A Hebrew word also matches its English spelling." },
+  category: { type: "string", description: "Category key or Hebrew name from list_categories, e.g. \"food\" or \"מסעדות\"." },
+  source: { type: "string", enum: ["behatsdaa", "be-plus", "htzone"], description: "Only places with a discount from this program: behatsdaa (בהצדעה), be-plus (הנחות פלוס), htzone (הייטקזון)." },
+  min_discount: { type: "number", minimum: 0, maximum: 100, description: "Only places whose best discount is at least this percent." },
+  kosher: { type: "string", enum: ["kosher", "not_kosher"], description: "Kashrut filter (known mostly for restaurants and cafes). Places with unknown kashrut are left out unless include_unknown_kashrut is true." },
+  include_unknown_kashrut: { type: "boolean", description: "With kosher set, also return places whose kashrut is unknown." },
+  online: { type: "boolean", description: "true: only places that sell online. false: only places without online sales." },
+  city: { type: "string", description: "Only places with a branch address in this city or street, e.g. \"רחובות\" or \"דיזנגוף\"." },
+};
+
+const TOOLS = [
+  {
+    name: "search_deals",
+    title: "Search discounts",
+    description: "Search the discount map (Behatsdaa, Be-Plus and HTZone benefits in Israel) by business name, category, program, city, minimum discount, kashrut or online sales. Returns places with their discounts and up to 3 branches. With a query, name matches come first.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ...FILTER_PROPS,
+        sort: { type: "string", enum: ["relevance", "discount", "name"], description: "Default: relevance when query is given (name matches first, then highest discount), otherwise discount (highest first)." },
+        limit: { type: "integer", minimum: 1, maximum: 50, description: "Default 20." },
+        offset: { type: "integer", minimum: 0, description: "Skip this many results, for paging." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "find_nearby",
+    title: "Find discounts nearby",
+    description: "Find places with a discount near a location, nearest first. Give latitude and longitude, or an address in Israel (looked up on OpenStreetMap). Accepts the same filters as search_deals. Places sold only online have no location and are not returned.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        latitude: { type: "number" },
+        longitude: { type: "number" },
+        address: { type: "string", description: "Used when latitude/longitude are not given, e.g. \"הרצל 10, רחובות\"." },
+        radius_km: { type: "number", minimum: 0.1, maximum: 50, description: "Default 3." },
+        ...FILTER_PROPS,
+        limit: { type: "integer", minimum: 1, maximum: 50, description: "Default 20." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  },
+  {
+    name: "get_place",
+    title: "Get one place",
+    description: "Full details of one place by its id (from search_deals or find_nearby): every discount with its terms, every branch with phone and map link, website and kashrut.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        latitude: { type: "number", description: "Optional: sort branches by distance from here." },
+        longitude: { type: "number" },
+      },
+      required: ["id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "list_categories",
+    title: "List categories and programs",
+    description: "Categories and discount programs on the map, with how many places each has, and when the data was built.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+];
+
+async function callTool(name, a) {
+  a = a && typeof a === "object" ? a : {};
+  switch (name) {
+    case "search_deals": {
+      const sort = a.sort || (a.query ? "relevance" : "discount");
+      if (!["relevance", "discount", "name"].includes(sort)) throw new UserError('sort must be "relevance", "discount" or "name"');
+      const list = (sort === "name" ? BY_NAME : BY_DISCOUNT).filter(filterFn(a));
+      if (sort === "relevance") {
+        // whole phrase in the name first, then every word in the name, then address-only matches
+        const phrase = fold(a.query || "").trim(), nameTests = queryTests(a.query || "");
+        const rank = p => { const n = fold(p.n), l = latin(n); return phrase && n.includes(phrase) ? 0 : nameTests.every(t => t(n, l)) ? 1 : 2; };
+        const r = new Map(list.map(p => [p, rank(p)]));
+        list.sort((x, y) => r.get(x) - r.get(y)); // stable: keeps discount order inside each rank
+      }
+      const limit = num(a.limit, 20, 1, 50), offset = num(a.offset, 0, 0, 1e6);
+      return { total: list.length, offset, results: list.slice(offset, offset + limit).map(p => placeOut(p)) };
+    }
+    case "find_nearby": {
+      let me, where;
+      if (a.latitude != null && a.longitude != null) {
+        me = [num(a.latitude, 0, -90, 90), num(a.longitude, 0, -180, 180)];
+      } else if (a.address) {
+        const g = await geocode(String(a.address).slice(0, 200));
+        me = g.ll; where = g.label;
+      } else throw new UserError("Give latitude and longitude, or an address.");
+      const radius = num(a.radius_km, 3, 0.1, 50);
+      const ok = filterFn(a);
+      const hits = [];
+      for (const p of P) {
+        if (!ok(p)) continue;
+        let d = Infinity;
+        for (const b of p.b) if (b[0] != null) d = Math.min(d, km(me, b));
+        if (d <= radius) hits.push([d, p]);
+      }
+      hits.sort((x, y) => x[0] - y[0] || y[1].best - x[1].best);
+      const limit = num(a.limit, 20, 1, 50);
+      const out = { center: { lat: me[0], lng: me[1] }, radius_km: radius, total: hits.length,
+        results: hits.slice(0, limit).map(([, p]) => placeOut(p, { me, maxBranches: 1 })) };
+      if (where) out.center.found_address = where;
+      return out;
+    }
+    case "get_place": {
+      const p = BY_ID.get(String(a.id || ""));
+      if (!p) throw new UserError(`No place with id "${a.id}". Ids come from search_deals or find_nearby.`);
+      const me = a.latitude != null && a.longitude != null ? [num(a.latitude, 0, -90, 90), num(a.longitude, 0, -180, 180)] : null;
+      return placeOut(p, { me, maxBranches: 300, full: true });
+    }
+    case "list_categories": {
+      const cats = {}, srcs = {};
+      for (const p of P) { cats[p.c] = (cats[p.c] || 0) + 1; for (const s of p.ss) srcs[s] = (srcs[s] || 0) + 1; }
+      return {
+        site: SITE,
+        data_built: DATA.built,
+        total_places: P.length,
+        categories: Object.entries(CATS).filter(([k]) => cats[k]).map(([key, name]) => ({ key, name, places: cats[key] })),
+        sources: [["behatsdaa", "w"], ["be-plus", "b"], ["htzone", "h"]].map(([key, s]) => ({ key, name: SOURCES[s], places: srcs[s] || 0 })),
+      };
+    }
+    default:
+      throw new RpcError(-32602, `Unknown tool: ${name}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// MCP JSON-RPC over streamable HTTP
+// ---------------------------------------------------------------------------
+
+class RpcError extends Error { constructor(code, message) { super(message); this.code = code; } }
+
+const INSTRUCTIONS =
+  "Discounts at Israeli businesses from three benefit programs: בהצדעה (Behatsdaa), הנחות פלוס (Be-Plus) and הייטקזון (HTZone). " +
+  "Data comes from the map at " + SITE + ". Names, addresses and terms are mostly in Hebrew. " +
+  "Each discount has its own terms (which card, voucher or price it applies to), so quote the terms with the percent. " +
+  "Branch locations marked approximate_location are estimates.";
+
+async function handleRpc(msg) {
+  if (!msg || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") throw new RpcError(-32600, "Invalid request");
+  const p = msg.params ?? {};
+  switch (msg.method) {
+    case "initialize": {
+      const asked = p.protocolVersion;
+      return {
+        protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[1],
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: SERVER_INFO,
+        instructions: INSTRUCTIONS,
+      };
+    }
+    case "ping": return {};
+    case "tools/list": return { tools: TOOLS };
+    case "tools/call": {
+      try {
+        const result = await callTool(p.name, p.arguments);
+        return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+      } catch (e) {
+        if (e instanceof UserError) return { content: [{ type: "text", text: `Error: ${e.message}` }], isError: true };
+        throw e;
+      }
+    }
+    default:
+      if (msg.method.startsWith("notifications/")) return {};
+      throw new RpcError(-32601, `Method not found: ${msg.method}`);
+  }
+}
+
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "POST, GET, OPTIONS",
+  "access-control-allow-headers": "content-type, accept, mcp-protocol-version, mcp-session-id, authorization",
+};
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", ...CORS } });
+const rpcErr = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
+
+async function handleMcp(request) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405, headers: { allow: "POST", ...CORS } });
+  const raw = await request.text();
+  if (raw.length > MAX_BODY_BYTES) return json(rpcErr(null, -32600, "Request too large"), 413);
+  let body;
+  try { body = JSON.parse(raw); } catch { return json(rpcErr(null, -32700, "Parse error"), 400); }
+  const batch = Array.isArray(body);
+  const out = [];
+  for (const m of batch ? body : [body]) {
+    const isNotification = !m || m.id === undefined;
+    try {
+      const result = await handleRpc(m);
+      if (!isNotification) out.push({ jsonrpc: "2.0", id: m.id, result });
+    } catch (e) {
+      if (isNotification) continue;
+      out.push(rpcErr(m?.id ?? null, e instanceof RpcError ? e.code : -32603, e instanceof RpcError ? e.message : "Internal error"));
+    }
+  }
+  if (!out.length) return new Response(null, { status: 202, headers: CORS });
+  return json(batch ? out : out[0]);
+}
+
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/mcp" || url.pathname === "/mcp/") return handleMcp(request);
+    if (url.pathname === "/" && request.method === "GET") {
+      return json({ name: SERVER_INFO.title, mcp_endpoint: url.origin + "/mcp", site: SITE, places: P.length, data_built: DATA.built });
+    }
+    return json({ error: "not found" }, 404);
+  },
+};
