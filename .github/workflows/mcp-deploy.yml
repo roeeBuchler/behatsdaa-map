@@ -1,12 +1,12 @@
-# Deploys the MCP server in mcp/ to Cloudflare Workers whenever the site's data
-# or the server code changes on main, so the connector always has the same places as the map.
+# Optional: redeploys the MCP server in mcp/ to Cloudflare Workers when its code changes on main.
+# The server reads places.js and htzone.js from the live site, so data changes need no redeploy.
 # Needs two repository secrets: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
 # Until both are set, the job skips the deploy instead of failing.
 name: Deploy MCP server
 on:
   push:
     branches: [main]
-    paths: [places.js, htzone.js, "mcp/**", .github/workflows/mcp-deploy.yml]
+    paths: ["mcp/**", .github/workflows/mcp-deploy.yml]
   workflow_dispatch:
 concurrency: mcp-deploy
 jobs:

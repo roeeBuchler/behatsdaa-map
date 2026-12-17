@@ -1,11 +1,10 @@
 // Remote MCP server (streamable HTTP, JSON responses, no sessions) for the
 // "איפה יש לי הנחה" discount map: https://roeebuchler.github.io/behatsdaa-map/
-// Read-only. The data is bundled from the site's places.js + htzone.js by
-// scripts/build-data.mjs, so a redeploy picks up new data.
+// Read-only. The data is read at run time from the published site (places.js +
+// htzone.js), with the same HTZone merge the page runs, and re-checked every
+// 15 minutes, so the server follows the map without a redeploy.
 
-import DATA from "./data.json";
-
-const SITE = "https://roeebuchler.github.io/behatsdaa-map/";
+let SITE = "https://roeebuchler.github.io/behatsdaa-map/";
 const SERVER_INFO = { name: "discount-map", title: "איפה יש לי הנחה – מפת הנחות", version: "1.0.0" };
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_BODY_BYTES = 64 * 1024;
@@ -17,7 +16,6 @@ const SOURCE_ALIASES = {
   h: "h", htzone: "h", "הייטקזון": "h", "הייטק זון": "h",
 };
 const KS = { k: "כשר", p: "כשר בחלק מהסניפים", n: "לא כשר" };
-const CATS = DATA.cats;
 
 // ---------------------------------------------------------------------------
 // Search helpers (same folding and Hebrew→English matching as the site)
@@ -42,22 +40,104 @@ const km = (a, b) => {
   const r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r;
   return 12742 * Math.asin(Math.sqrt(Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2));
 };
-const HE = new Intl.Collator("he");
 const round = (v, n = 1) => Math.round(v * 10 ** n) / 10 ** n;
 
-const P = DATA.places;
-const BY_ID = new Map();
-for (const p of P) {
-  p.best = Math.max(...p.d.map(d => d[0]));
-  p.key = fold(p.n + " " + p.b.map(b => b[2]).join(" "));
-  p.keyL = latin(p.key);
-  p.addrKey = fold(p.b.map(b => b[2]).join(" | "));
-  p.addrL = latin(p.addrKey);
-  BY_ID.set(p.id, p);
+// ---------------------------------------------------------------------------
+// Data: fetched from the published site and kept in memory per isolate
+// ---------------------------------------------------------------------------
+
+let CATS = {}, P = [], BY_ID = new Map(), BY_DISCOUNT = [], BY_NAME = [], BUILT = null, ETAGS = "", CHECKED = 0, LOADING = null;
+const RECHECK_MS = 15 * 60 * 1000;
+const byName = (x, y) => (!x.n.trim() - !y.n.trim()) || (x.n < y.n ? -1 : x.n > y.n ? 1 : 0);
+
+// the site's own HTZone merge (htzone.js), so the server shows the same places as the map
+function mergeHtz(P, H) {
+  const clean = s => String(s || "").replace(/[\u200e\u200f\u2066\u2069\u200b]/g, "").toLowerCase();
+  const nk = s => clean(s).replace(/\(.*?\)/g, " ").replace(/[\s\-–'"״׳.,&!]+/g, "");
+  const alias = s => nk(clean(s).replace(/\(.*?\)/g, " ").split(" - ")[0].trim().replace(/^(רשת|מסעדת|מסעדות)\s+/, ""));
+  const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+  const SHARED = /(^|\.)(be-plus\.co\.il|instagram\.com|facebook\.com|bit\.ly|linktr\.ee|ontopo\.com|tabitisrael\.co\.il|canva\.site|wixsite\.com|lee\.co\.il|chozen\.co\.il|google\.com)$/;
+  const add = (m, k, p) => { if (k && k.length >= 3) (m.get(k) || m.set(k, []).get(k)).push(p); };
+  const byN = new Map(), byA = new Map(), byH = new Map();
+  for (const p of P) {
+    add(byN, nk(p.n), p);
+    if (!/ - |\(/.test(p.n)) add(byA, alias(p.n), p);
+    const h = host(p.w); if (h && !SHARED.test(h)) add(byH, h, p);
+  }
+  const hostCount = new Map();
+  for (const e of H) { const h = host(e.w); if (h) hostCount.set(h, (hostCount.get(h) || 0) + 1); }
+  for (const e of H) {
+    const h = host(e.w);
+    let m = byN.get(nk(e.n)) || byA.get(alias(e.n));
+    if (!m && h && !SHARED.test(h) && hostCount.get(h) === 1) m = byH.get(h);
+    if (m && m.length <= 6) {
+      for (const p of m) {
+        if (p.ss && p.ss.includes("h")) continue;
+        p.d = p.d.concat(e.d);
+        p.ss = Array.from(new Set([...(p.ss || [p.src]), "h"]));
+        if (!p.k && e.k) { p.k = e.k; if (e.kc) p.kc = e.kc; }
+        if (!p.b.length && e.b.length) p.b = e.b;
+      }
+    } else {
+      P.push({ n: e.n, c: e.c, d: e.d, w: e.w, o: e.o, b: e.b, k: e.k, kc: e.kc, src: "h", ss: ["h"] });
+    }
+  }
 }
-// sorted once at startup, so a search only filters (filter keeps the order)
-const BY_DISCOUNT = P.slice().sort((x, y) => y.best - x.best || HE.compare(x.n, y.n));
-const BY_NAME = P.slice().sort((x, y) => !x.n.trim() - !y.n.trim() || HE.compare(x.n, y.n));
+
+// stable ids: a short hash of source + name + website, so an id keeps working after a data update
+const fnv = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };
+
+function index(cats, places, htz) {
+  mergeHtz(places, htz);
+  const seen = new Map(), byId = new Map();
+  for (const p of places) {
+    let id = fnv(`${p.src}|${p.n}|${p.w || ""}`);
+    const k = (seen.get(id) || 0) + 1; seen.set(id, k); if (k > 1) id += "-" + k;
+    p.id = id; p.ss = p.ss || [p.src]; p.b = p.b || []; p.o = !!p.o;
+    p.best = Math.max(...p.d.map(d => d[0]));
+    p.key = fold(p.n + " " + p.b.map(b => b[2]).join(" "));
+    p.keyL = latin(p.key);
+    p.addrKey = fold(p.b.map(b => b[2]).join(" | "));
+    p.addrL = latin(p.addrKey);
+    byId.set(id, p);
+  }
+  CATS = cats; P = places; BY_ID = byId;
+  BY_DISCOUNT = places.slice().sort((x, y) => y.best - x.best || byName(x, y));
+  BY_NAME = places.slice().sort(byName);
+}
+
+const between = (text, start, end) => {
+  const i = text.indexOf(start); if (i < 0) throw new Error("data format changed: " + start);
+  const j = end === null ? text.length : text.indexOf(end, i + start.length);
+  return text.slice(i + start.length, j < 0 ? text.length : j);
+};
+
+async function load() {
+  const opts = { cf: { cacheTtl: 300, cacheEverything: true } };
+  const [a, h] = await Promise.all(["places.js", "htzone.js"].map(f => fetch(SITE + f, opts)));
+  if (!a.ok || !h.ok) throw new Error(`site data unavailable (${a.status}, ${h.status})`);
+  const etags = (a.headers.get("etag") || "") + (h.headers.get("etag") || "");
+  const [ta, th] = await Promise.all([a.text(), h.text()]);
+  const cats = JSON.parse(between(ta, "window.CATS=", ";\n"));
+  const placesText = between(ta, "window.PLACES=", null).trim().replace(/;$/, "");
+  const htzText = between(th, "window.HTZ=", ";\n");
+  index(cats, JSON.parse(placesText), JSON.parse(htzText));
+  BUILT = new Date().toISOString(); ETAGS = etags; CHECKED = Date.now();
+}
+
+// Load once per isolate; afterwards re-check the files' ETags in the background every 15 minutes.
+async function ensureData(ctx) {
+  if (!P.length) { LOADING = LOADING || load().finally(() => { LOADING = null; }); await LOADING; return; }
+  if (Date.now() - CHECKED > RECHECK_MS && !LOADING) {
+    CHECKED = Date.now();
+    LOADING = (async () => {
+      const heads = await Promise.all(["places.js", "htzone.js"].map(f => fetch(SITE + f, { method: "HEAD" })));
+      const etags = heads.map(r => r.headers.get("etag") || "").join("");
+      if (etags && etags !== ETAGS) await load();
+    })().catch(() => {}).finally(() => { LOADING = null; });
+    ctx?.waitUntil?.(LOADING);
+  }
+}
 
 class UserError extends Error {}
 
@@ -133,17 +213,38 @@ function placeOut(p, { me, maxBranches = 3, full = false } = {}) {
   return o;
 }
 
+// "street, city" is looked up as a structured query first, because a free-text "הרצל 10, רחובות"
+// can land in another town of the Rehovot sub-district; free text is the fallback.
 async function geocode(address) {
-  const u = new URL("https://nominatim.openstreetmap.org/search");
-  u.search = new URLSearchParams({ q: address, format: "jsonv2", limit: "1", countrycodes: "il", "accept-language": "he" });
-  let r;
-  try {
-    r = await fetch(u, { headers: { "user-agent": "discount-map-mcp/1.0 (" + SITE + ")" } });
-  } catch { throw new UserError("Address lookup failed. Pass latitude and longitude instead."); }
-  if (!r.ok) throw new UserError(`Address lookup failed (${r.status}). Pass latitude and longitude instead.`);
-  const j = await r.json();
-  if (!j.length) throw new UserError(`Address not found: "${address}". Try a simpler address or pass latitude and longitude.`);
-  return { ll: [Number(j[0].lat), Number(j[0].lon)], label: j[0].display_name };
+  // Nominatim ranks an exact house number above the right city, so "הרצל 10, רחובות"
+  // comes back as Herzl 10 in Rishon LeZion (which is in the Rehovot sub-district).
+  // Ask for several results and prefer one whose own city is named in the address.
+  const parts = address.split(",").map(x => x.trim()).filter(Boolean);
+  const tries = [];
+  if (parts.length >= 2) tries.push({ street: parts.slice(0, -1).join(" "), city: parts[parts.length - 1] });
+  tries.push({ q: address });
+  const wanted = fold(address);
+  let first = null;
+  for (const t of tries) {
+    const u = new URL("https://nominatim.openstreetmap.org/search");
+    u.search = new URLSearchParams({ ...t, format: "jsonv2", limit: "10", addressdetails: "1", countrycodes: "il", "accept-language": "he" });
+    let r;
+    try {
+      r = await fetch(u, { headers: { "user-agent": "discount-map-mcp/1.0 (" + SITE + ")" } });
+    } catch { throw new UserError("Address lookup failed. Pass latitude and longitude instead."); }
+    if (!r.ok) throw new UserError(`Address lookup failed (${r.status}). Pass latitude and longitude instead.`);
+    const j = await r.json();
+    if (!j.length) continue;
+    first = first || j[0];
+    const hit = j.find(x => {
+      const a = x.address || {};
+      const city = a.city || a.town || a.village || a.municipality || "";
+      return city && wanted.includes(fold(city));
+    });
+    if (hit) return { ll: [Number(hit.lat), Number(hit.lon)], label: hit.display_name };
+  }
+  if (first) return { ll: [Number(first.lat), Number(first.lon)], label: first.display_name };
+  throw new UserError(`Address not found: "${address}". Try a simpler address or pass latitude and longitude.`);
 }
 
 // ---------------------------------------------------------------------------
@@ -215,7 +316,7 @@ const TOOLS = [
   {
     name: "list_categories",
     title: "List categories and programs",
-    description: "Categories and discount programs on the map, with how many places each has, and when the data was built.",
+    description: "Categories and discount programs on the map, with how many places each has, and when the server last loaded the data from the site.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
@@ -273,7 +374,7 @@ async function callTool(name, a) {
       for (const p of P) { cats[p.c] = (cats[p.c] || 0) + 1; for (const s of p.ss) srcs[s] = (srcs[s] || 0) + 1; }
       return {
         site: SITE,
-        data_built: DATA.built,
+        data_loaded: BUILT,
         total_places: P.length,
         categories: Object.entries(CATS).filter(([k]) => cats[k]).map(([key, name]) => ({ key, name, places: cats[key] })),
         sources: [["behatsdaa", "w"], ["be-plus", "b"], ["htzone", "h"]].map(([key, s]) => ({ key, name: SOURCES[s], places: srcs[s] || 0 })),
@@ -358,11 +459,18 @@ async function handleMcp(request) {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env, ctx) {
+    if (env?.SITE_URL) SITE = env.SITE_URL; // local tests only
     const url = new URL(request.url);
-    if (url.pathname === "/mcp" || url.pathname === "/mcp/") return handleMcp(request);
+    if (url.pathname === "/mcp" || url.pathname === "/mcp/") {
+      if (request.method === "POST") {
+        try { await ensureData(ctx); }
+        catch (e) { return json(rpcErr(null, -32603, "The discount data could not be loaded from the site. Try again in a minute."), 503); }
+      }
+      return handleMcp(request);
+    }
     if (url.pathname === "/" && request.method === "GET") {
-      return json({ name: SERVER_INFO.title, mcp_endpoint: url.origin + "/mcp", site: SITE, places: P.length, data_built: DATA.built });
+      return json({ name: SERVER_INFO.title, mcp_endpoint: url.origin + "/mcp", site: SITE });
     }
     return json({ error: "not found" }, 404);
   },

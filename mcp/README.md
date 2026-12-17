@@ -2,10 +2,13 @@
 
 A remote MCP server (streamable HTTP) that lets Claude, or any MCP client, search the
 places on https://roeebuchler.github.io/behatsdaa-map/ . Read-only, no sign-in.
-It runs on Cloudflare Workers (free plan is enough).
+It runs on Cloudflare Workers (free plan).
 
-The data is built from the site's own `places.js` and `htzone.js` with the same HTZone
-merge the page runs, so the server shows exactly what the map shows.
+Live connector URL: https://discount-map-mcp.roee-agents.workers.dev/mcp
+
+The server reads `places.js` and `htzone.js` from the live site and runs the same HTZone
+merge the page runs, so it shows exactly what the map shows. It checks the site for changes
+every 15 minutes, so updating the site's data needs no redeploy.
 
 ## Tools
 
@@ -14,36 +17,25 @@ merge the page runs, so the server shows exactly what the map shows.
 | `search_deals` | Search by name (Hebrew or English), category, program (behatsdaa / be-plus / htzone), city, minimum %, kashrut, online. |
 | `find_nearby` | Places near a latitude/longitude or an address (OpenStreetMap lookup), nearest first, same filters. |
 | `get_place` | Every discount, branch, phone, map link and website of one place. |
-| `list_categories` | Categories and programs with counts, and when the data was built. |
+| `list_categories` | Categories and programs with counts, and when the data was last loaded. |
 
-## Deploy (once)
+## Redeploying after a code change
 
-Option A, from your computer:
+Only needed when `mcp/src/index.js` changes.
 
-```
-cd mcp
-npm install
-npx wrangler login
-npm run deploy
-```
-
-Wrangler prints the address, `https://discount-map-mcp.<your-subdomain>.workers.dev`.
-The connector URL is that address plus `/mcp`.
-
-Option B, automatic from GitHub: add two repository secrets (Settings > Secrets and
-variables > Actions): `CLOUDFLARE_API_TOKEN` (Cloudflare dashboard > My Profile > API Tokens >
-template "Edit Cloudflare Workers") and `CLOUDFLARE_ACCOUNT_ID`. Then run
-"Deploy MCP server" in the Actions tab. After that, every push to main that changes
-`places.js`, `htzone.js` or `mcp/` redeploys by itself, so the connector stays current.
-Until both secrets exist, the workflow skips the deploy instead of failing.
+- From a computer: `cd mcp && npm install && npx wrangler login && npm run deploy`.
+- Automatic from GitHub: add repository secrets `CLOUDFLARE_API_TOKEN` (template
+  "Edit Cloudflare Workers") and `CLOUDFLARE_ACCOUNT_ID`. Then every push to main that
+  changes `mcp/` redeploys. Without the secrets the workflow skips instead of failing.
+- Or ask Claude with the Cloudflare connector to redeploy it.
 
 ## Local test
 
 ```
 cd mcp
 npm install
-npm run dev          # builds src/data.json and serves http://127.0.0.1:8787/mcp
+npm run dev          # serves http://127.0.0.1:8787/mcp, reading the live site
 npm test             # in a second terminal: official MCP SDK client, 16 checks
 ```
 
-`src/data.json` is generated, not committed.
+To test against a local copy of the site, set `SITE_URL` (e.g. in `.dev.vars`) to its address.
