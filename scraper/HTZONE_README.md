@@ -14,3 +14,27 @@ Refresh the list:
 Run `htzone_build.py` again after `places.js` changes, so new locations and
 categories are picked up. The scraper was written from the page layout seen in
 December 2026 and has not been run against the live site yet.
+
+## Discounts and links (checked 19 Dec 2026)
+
+HTZone gives no discount at the business itself. The discount is on buying a
+voucher (Zone voucher), for PRO² status holders, and each voucher has its own
+rate. `VOUCHERS` in `htzone_build.py` holds each voucher's rate and purchase
+page, read from that voucher's own page on htzone.co.il:
+
+| Voucher | PRO² discount | Purchase page |
+|---|---|---|
+| All-InZone, ChefZone, EatZone, KosherZone, GiftZone, CheersZone, BabyZone, JoyZone | 20% | see `VOUCHERS` |
+| VacationZone | 15% | https://www.htzone.co.il/item/113976 |
+| SuperZone | 11% | https://www.htzone.co.il/item/105913 |
+
+MultiZone, Super-MultiZone, ArmyZone, All Star, CardZone, BreakfastZone,
+FoodTruckZone, PetsZone and SpaZone have no purchase page with a member
+discount, and SpaZone+ is sold at a fixed price with no percentage. A business
+that takes only those vouchers is left off the map and listed in
+`htzone_excluded.tsv`. Each discount line in `htzone.js` is
+`[percent, text, purchase page]`, one per voucher, and the page links every
+line to where you get it.
+
+Rates change: check the voucher pages again before a refresh, and update
+`VOUCHERS` if a rate or a voucher changed.
