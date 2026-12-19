@@ -142,8 +142,8 @@ m3e-bottom-sheet{right:auto;left:50%}
 <div id="snack" role="status"></div>
 </m3e-theme>
 
-<script src="places.js?v=1797700000"></script>
-<script src="htzone.js?v=1797700000"></script>
+<script src="places.js?v=1797710000"></script>
+<script src="htzone.js?v=1797710000"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script>
@@ -247,7 +247,7 @@ $("items").addEventListener("click", e => { const it = e.target.closest("m3e-lis
 const BEHATSDAA = "https://www.behatsdaa.org.il/";
 const dealLink = (p, d) => d[2] || (/^הנחות פלוס/.test(d[1]) ? (/^https:\/\/be-plus\.co\.il\/product\//.test(p.w) ? p.w : "")
   : p.src === "w" || /בהצדעה/.test(d[1]) ? BEHATSDAA : "");  // wallet lines (incl. the Fighter-card one) are Behatsdaa
-const dealLinkText = u => /htzone\.co\.il/.test(u) ? "לקניית השובר בהייטקזון ›" : /be-plus\.co\.il/.test(u) ? "לעמוד ההטבה בהנחות פלוס ›"
+const dealLinkText = u => /htzone\.co\.il\/voucher-zone/.test(u) ? "לרשימת העסקים של השובר בהייטקזון ›" : /htzone\.co\.il/.test(u) ? "לקניית השובר בהייטקזון ›" : /be-plus\.co\.il/.test(u) ? "לעמוד ההטבה בהנחות פלוס ›"
   : "לאתר בהצדעה (נדרשת כניסה לחברים) ›";
 
 // details sheet
