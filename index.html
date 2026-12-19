@@ -142,8 +142,8 @@ m3e-bottom-sheet{right:auto;left:50%}
 <div id="snack" role="status"></div>
 </m3e-theme>
 
-<script src="places.js?v=1797502644"></script>
-<script src="htzone.js?v=1797502644"></script>
+<script src="places.js?v=1797700000"></script>
+<script src="htzone.js?v=1797700000"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script>
@@ -242,6 +242,14 @@ new IntersectionObserver(es => { if (es[0].isIntersecting && mode === "list" && 
   { rootMargin: "600px" }).observe($("more"));
 $("items").addEventListener("click", e => { const it = e.target.closest("m3e-list-action"); if (it) openSheet(rows[+it.dataset.i]); });
 
+// where each benefit is taken: the HTZone voucher's purchase page (stored with the line), the business's own
+// Be-Plus page, or the Behatsdaa site (members only, so there is no page per business)
+const BEHATSDAA = "https://www.behatsdaa.org.il/";
+const dealLink = (p, d) => d[2] || (/^הנחות פלוס/.test(d[1]) ? (/^https:\/\/be-plus\.co\.il\/product\//.test(p.w) ? p.w : "")
+  : p.src === "w" || /בהצדעה/.test(d[1]) ? BEHATSDAA : "");  // wallet lines (incl. the Fighter-card one) are Behatsdaa
+const dealLinkText = u => /htzone\.co\.il/.test(u) ? "לקניית השובר בהייטקזון ›" : /be-plus\.co\.il/.test(u) ? "לעמוד ההטבה בהנחות פלוס ›"
+  : "לאתר בהצדעה (נדרשת כניסה לחברים) ›";
+
 // details sheet
 const sheet = $("sheet");
 function openSheet(p, b) {
@@ -259,7 +267,9 @@ function openSheet(p, b) {
       ${p.w ? `<m3e-button variant="outlined" href="${esc(/^https?:\/\//i.test(p.w) ? p.w : "https://" + p.w)}" target="_blank"><m3e-icon slot="icon" name="open_in_new"></m3e-icon>${p.src === "b" ? "פרטי ההטבה" : "לאתר"}</m3e-button>` : ""}
     </div>
     <div class="sub">הטבות</div>
-    <m3e-list>${p.d.map(d => `<m3e-list-item>${esc(d[1])}<span slot="trailing"><b>${fmtPct(d[0])}</b></span></m3e-list-item>`).join("")}</m3e-list>
+    <m3e-action-list>${p.d.map(d => { const u = dealLink(p, d), pct = `<span slot="trailing"><b>${fmtPct(d[0])}</b></span>`;
+      return u ? `<m3e-list-action href="${esc(u)}" target="_blank">${esc(d[1])}<span slot="supporting-text">${dealLinkText(u)}</span>${pct}</m3e-list-action>`
+               : `<m3e-list-item>${esc(d[1])}${pct}</m3e-list-item>`; }).join("")}</m3e-action-list>
     ${branches.length ? `<div class="sub">${branches.length > 1 ? branches.length + " סניפים" : "כתובת"}</div>
       <m3e-action-list>${branches.slice(0, 200).map(x => x[0] != null
         ? `<m3e-list-action href="https://www.google.com/maps/search/?api=1&query=${x[0]},${x[1]}" target="_blank"><m3e-icon slot="leading" name="location_on"></m3e-icon>${esc(x[2])}${x[4] ? " (מיקום משוער)" : ""}${state.me ? `<span slot="trailing">${fmtKm(km(state.me, x))}</span>` : ""}</m3e-list-action>`
