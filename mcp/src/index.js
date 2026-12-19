@@ -2,7 +2,7 @@
 // "איפה יש לי הנחה" discount map: https://roeebuchler.github.io/behatsdaa-map/
 // Read-only. The data is read at run time from the published site (places.js +
 // htzone.js), with the same HTZone merge the page runs, and re-checked every
-// 15 minutes, so the server follows the map without a redeploy.
+// 2 minutes, bypassing every cache, so the server follows the map without a redeploy.
 
 let SITE = "https://roeebuchler.github.io/behatsdaa-map/";
 const SERVER_INFO = { name: "discount-map", title: "איפה יש לי הנחה – מפת הנחות", version: "1.0.0" };
@@ -47,7 +47,11 @@ const round = (v, n = 1) => Math.round(v * 10 ** n) / 10 ** n;
 // ---------------------------------------------------------------------------
 
 let CATS = {}, P = [], BY_ID = new Map(), BY_DISCOUNT = [], BY_NAME = [], BUILT = null, ETAGS = "", CHECKED = 0, LOADING = null;
-const RECHECK_MS = 15 * 60 * 1000;
+const RECHECK_MS = 2 * 60 * 1000;
+// Always the site's current files: a fresh query string skips GitHub Pages' CDN copy (up to 10 minutes old),
+// and cacheTtl 0 keeps Cloudflare from serving its own cached copy.
+const fresh = f => SITE + f + "?t=" + Date.now();
+const NO_CACHE = { cf: { cacheTtl: 0 } };
 const byName = (x, y) => (!x.n.trim() - !y.n.trim()) || (x.n < y.n ? -1 : x.n > y.n ? 1 : 0);
 
 // the site's own HTZone merge (htzone.js), so the server shows the same places as the map
@@ -113,8 +117,7 @@ const between = (text, start, end) => {
 };
 
 async function load() {
-  const opts = { cf: { cacheTtl: 300, cacheEverything: true } };
-  const [a, h] = await Promise.all(["places.js", "htzone.js"].map(f => fetch(SITE + f, opts)));
+  const [a, h] = await Promise.all(["places.js", "htzone.js"].map(f => fetch(fresh(f), NO_CACHE)));
   if (!a.ok || !h.ok) throw new Error(`site data unavailable (${a.status}, ${h.status})`);
   const etags = (a.headers.get("etag") || "") + (h.headers.get("etag") || "");
   const [ta, th] = await Promise.all([a.text(), h.text()]);
@@ -125,13 +128,13 @@ async function load() {
   BUILT = new Date().toISOString(); ETAGS = etags; CHECKED = Date.now();
 }
 
-// Load once per isolate; afterwards re-check the files' ETags in the background every 15 minutes.
+// Load once per isolate; afterwards re-check the files' ETags in the background every 2 minutes.
 async function ensureData(ctx) {
   if (!P.length) { LOADING = LOADING || load().finally(() => { LOADING = null; }); await LOADING; return; }
   if (Date.now() - CHECKED > RECHECK_MS && !LOADING) {
     CHECKED = Date.now();
     LOADING = (async () => {
-      const heads = await Promise.all(["places.js", "htzone.js"].map(f => fetch(SITE + f, { method: "HEAD" })));
+      const heads = await Promise.all(["places.js", "htzone.js"].map(f => fetch(fresh(f), { method: "HEAD", ...NO_CACHE })));
       const etags = heads.map(r => r.headers.get("etag") || "").join("");
       if (etags && etags !== ETAGS) await load();
     })().catch(() => {}).finally(() => { LOADING = null; });
@@ -190,6 +193,12 @@ const branchOut = (b, me) => {
   if (me && b[0] != null) o.distance_km = round(km(me, b), 2);
   return o;
 };
+// Where each discount is taken, as on the map: the HTZone voucher's page (stored with the line),
+// the business's own Be-Plus page, or the Behatsdaa site (members only, no page per business).
+const BEHATSDAA = "https://www.behatsdaa.org.il/";
+const dealLink = (p, d) => d[2] || (/^הנחות פלוס/.test(d[1]) ? (/^https:\/\/be-plus\.co\.il\/product\//.test(p.w || "") ? p.w : "")
+  : p.src === "w" || /בהצדעה/.test(d[1]) ? BEHATSDAA : "");
+
 function placeOut(p, { me, maxBranches = 3, full = false } = {}) {
   let br = p.b;
   if (me) br = br.filter(b => b[0] != null).sort((x, y) => km(me, x) - km(me, y)).concat(br.filter(b => b[0] == null));
@@ -198,7 +207,7 @@ function placeOut(p, { me, maxBranches = 3, full = false } = {}) {
     name: p.n,
     category: CATS[p.c] || p.c,
     best_discount_percent: p.best,
-    discounts: p.d.map(([pct, label]) => ({ percent: pct, terms: label })),
+    discounts: p.d.map(d => { const o = { percent: d[0], terms: d[1] }, u = dealLink(p, d); if (u) o.link = u; return o; }),
     sources: p.ss.map(s => SOURCES[s] || s),
     online: p.o,
   };
@@ -300,7 +309,7 @@ const TOOLS = [
   {
     name: "get_place",
     title: "Get one place",
-    description: "Full details of one place by its id (from search_deals or find_nearby): every discount with its terms, every branch with phone and map link, website and kashrut.",
+    description: "Full details of one place by its id (from search_deals or find_nearby): every discount with its terms and link, every branch with phone and map link, website and kashrut.",
     inputSchema: {
       type: "object",
       properties: {
@@ -395,6 +404,8 @@ const INSTRUCTIONS =
   "Discounts at Israeli businesses from three benefit programs: בהצדעה (Behatsdaa), הנחות פלוס (Be-Plus) and הייטקזון (HTZone). " +
   "Data comes from the map at " + SITE + ". Names, addresses and terms are mostly in Hebrew. " +
   "Each discount has its own terms (which card, voucher or price it applies to), so quote the terms with the percent. " +
+  "A discount's link is where it is taken (the HTZone voucher's purchase page, the Be-Plus page or the Behatsdaa site): give it with the discount. " +
+  "HTZone discounts are on buying the voucher, for PRO² status holders; 0% means the voucher is accepted there but sold without a discount. " +
   "Branch locations marked approximate_location are estimates.";
 
 async function handleRpc(msg) {
