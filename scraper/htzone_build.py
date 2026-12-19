@@ -24,13 +24,20 @@ RAW = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "scraper" / "htzone_raw
 # The discount is on buying the voucher, for PRO² status holders; the regular price has no discount.
 # A voucher missing here (MultiZone, Super-MultiZone, ArmyZone, All Star, CardZone, BreakfastZone,
 # FoodTruckZone, PetsZone, SpaZone) has no purchase page with a member discount, and SpaZone+ is sold
-# at a fixed "special price" with no percentage, so a business that takes only those gets no discount
-# on the map and is left out (listed in scraper/htzone_excluded.tsv).
+# at a fixed "special price" with no percentage. A business that takes only those stays on the map at 0%,
+# with a link to the voucher's purchase page or, without one, to its list of businesses (NO_DISCOUNT).
 ITEM = "https://www.htzone.co.il/item/{}"
 VOUCHERS = {  # voucher: (percent off for PRO², purchase page item id)
     "All-InZone": (20, 107082), "ChefZone": (20, 99194), "EatZone": (20, 88939), "KosherZone": (20, 118585),
     "GiftZone": (20, 67601), "CheersZone": (20, 142592), "BabyZone": (20, 146090), "JoyZone": (20, 147106),
     "VacationZone": (15, 113976), "SuperZone": (11, 105913),
+}
+ZONE_PAGE = "https://www.htzone.co.il/voucher-zone/{}"
+NO_DISCOUNT = {  # voucher: its own page (purchase page where there is one, else the voucher's business list)
+    "SpaZone+": ITEM.format(134720), "Super-MultiZone": ZONE_PAGE.format(11), "MultiZone": ZONE_PAGE.format(12),
+    "ArmyZone": ZONE_PAGE.format(20), "All Star": ZONE_PAGE.format(16), "CardZone": ZONE_PAGE.format(14),
+    "BreakfastZone": ZONE_PAGE.format(9), "FoodTruckZone": ZONE_PAGE.format(17), "PetsZone": ZONE_PAGE.format(26),
+    "SpaZone": ZONE_PAGE.format(3), "All-InZone MSTAR": ZONE_PAGE.format(24), "FamilyZone": ZONE_PAGE.format(25),
 }
 _GEO_F = ROOT / "scraper" / "htzone_geo.json"  # written by the parent project's geo_htzone.py (GovMap / Nominatim / Photon)
 GEO_LOOKUP = json.loads(_GEO_F.read_text(encoding="utf-8")) if _GEO_F.exists() else {}
@@ -172,15 +179,20 @@ def deals(r, rank):
     zs = [z for z in r["zones"].split("|") if z in VOUCHERS]
     zs.sort(key=lambda z: (-VOUCHERS[z][0], rank[z]))  # highest discount, then the rarer voucher (it says more about the place)
     terms = (" · " + r["terms"][:120]) if r["terms"] else ""
-    return [[VOUCHERS[z][0], f"הייטקזון – שובר {z}: {VOUCHERS[z][0]}% הנחה בקניית השובר לבעלי סטטוס PRO²{terms if i == 0 else ''}",
-             ITEM.format(VOUCHERS[z][1])] for i, z in enumerate(zs)]  # the business's terms once, on the first line
+    if zs:
+        return [[VOUCHERS[z][0], f"הייטקזון – שובר {z}: {VOUCHERS[z][0]}% הנחה בקניית השובר לבעלי סטטוס PRO²{terms if i == 0 else ''}",
+                 ITEM.format(VOUCHERS[z][1])] for i, z in enumerate(zs)]  # the business's terms once, on the first line
+    # only vouchers that are not sold with a discount: say so, at 0%
+    zs = sorted((z for z in r["zones"].split("|") if z in NO_DISCOUNT), key=lambda z: rank[z])
+    return [[0, f"הייטקזון – שובר {z}: מתקבל כאן, אבל אין הנחה בקניית השובר (0%){terms if i == 0 else ''}",
+             NO_DISCOUNT[z]] for i, z in enumerate(zs)]
 
 def main():
     places = load_places()
     geo = build_geo(places)
     known = known_categories(places)
     rows = list(csv.DictReader(RAW.open(encoding="utf-8"), delimiter="\t"))
-    out, stats, excluded = [], defaultdict(int), []
+    out, stats = [], defaultdict(int)
     freq = defaultdict(int)
     for r in rows:
         for z in (r["zones"] or "").split("|"): freq[z] += 1
@@ -198,9 +210,7 @@ def main():
         else:
             stats["no_location"] += 1
         d = deals(r, rank)
-        if not d:
-            excluded.append(r); stats["excluded_no_member_discount"] += 1
-            continue
+        if d[0][0] == 0: stats["no_discount"] += 1
         e = {"n": r["name"], "c": category(r, known), "d": d, "w": r["website"],
              "o": bool(r["online"]), "b": b, "z": r["zones"]}
         if not b and (r["location"] or r["phone"]):
@@ -215,11 +225,6 @@ def main():
           "window.HTZ=" + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n"
           + (ROOT / "scraper" / "htzone_merge.js").read_text(encoding="utf-8"))
     (ROOT / "htzone.js").write_text(js, encoding="utf-8")
-    with (ROOT / "scraper" / "htzone_excluded.tsv").open("w", encoding="utf-8", newline="") as f:
-        w = csv.writer(f, delimiter="\t", lineterminator="\n")
-        w.writerow(["name", "zones", "why"])
-        for r in excluded:
-            w.writerow([r["name"].strip(), r["zones"], "no voucher it takes is sold with a member discount"])
     print(f"htzone.js: {len(out)} places")
     for k in sorted(stats): print(f"  {k}: {stats[k]}")
 

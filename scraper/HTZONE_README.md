@@ -31,10 +31,10 @@ page, read from that voucher's own page on htzone.co.il:
 MultiZone, Super-MultiZone, ArmyZone, All Star, CardZone, BreakfastZone,
 FoodTruckZone, PetsZone and SpaZone have no purchase page with a member
 discount, and SpaZone+ is sold at a fixed price with no percentage. A business
-that takes only those vouchers is left off the map and listed in
-`htzone_excluded.tsv`. Each discount line in `htzone.js` is
-`[percent, text, purchase page]`, one per voucher, and the page links every
-line to where you get it.
+that takes only those vouchers stays on the map at 0%, saying there is no
+discount, and links to the voucher's purchase page or its list of businesses
+(`NO_DISCOUNT`). Each discount line in `htzone.js` is `[percent, text, link]`,
+one per voucher, and the page links every line to where you get it.
 
 Rates change: check the voucher pages again before a refresh, and update
 `VOUCHERS` if a rate or a voucher changed.
