@@ -6,17 +6,17 @@ It runs on Cloudflare Workers (free plan).
 
 Live connector URL: https://discount-map-mcp.roee-agents.workers.dev/mcp
 
-The server reads `places.js` and `htzone.js` from the live site and runs the same HTZone
-merge the page runs, so it shows exactly what the map shows. It checks the site for changes
+The server reads `places.js`, `htzone.js` and `max_executive.js` from the live site and runs the same
+merges the page runs, so it shows exactly what the map shows. It checks the site for changes
 every 2 minutes, skipping GitHub Pages' and Cloudflare's caches, so updating the site's data needs
 no redeploy. Each discount comes with `link`: where it is taken (the HTZone voucher's page, the
-Be-Plus page or the Behatsdaa site), the same link the map shows.
+Be-Plus page, the Behatsdaa site or max's benefit page), the same link the map shows.
 
 ## Tools
 
 | Tool | What it does |
 |---|---|
-| `search_deals` | Search by name (Hebrew or English), category, program (behatsdaa / be-plus / htzone), city, minimum %, kashrut, online. |
+| `search_deals` | Search by name (Hebrew or English), category, program (behatsdaa / be-plus / htzone / max-executive), city, minimum %, kashrut, online. |
 | `find_nearby` | Places near a latitude/longitude or an address (OpenStreetMap lookup), nearest first, same filters. |
 | `get_place` | Every discount, branch, phone, map link and website of one place. |
 | `list_categories` | Categories and programs with counts, and when the data was last loaded. |
@@ -37,7 +37,7 @@ Only needed when `mcp/src/index.js` changes.
 cd mcp
 npm install
 npm run dev          # serves http://127.0.0.1:8787/mcp, reading the live site
-npm test             # in a second terminal: official MCP SDK client, 16 checks
+npm test             # in a second terminal: official MCP SDK client, 17 checks
 ```
 
 To test against a local copy of the site, set `SITE_URL` (e.g. in `.dev.vars`) to its address.

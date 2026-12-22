@@ -1,7 +1,7 @@
 {
   "name": "discount-map-mcp",
   "version": "1.0.0",
-  "description": "Remote MCP server for the discount map (Behatsdaa, Be-Plus, HTZone), on Cloudflare Workers",
+  "description": "Remote MCP server for the discount map (Behatsdaa, Be-Plus, HTZone, Max Executive), on Cloudflare Workers",
   "private": true,
   "type": "module",
   "scripts": {

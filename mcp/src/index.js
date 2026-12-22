@@ -1,19 +1,20 @@
 // Remote MCP server (streamable HTTP, JSON responses, no sessions) for the
 // "איפה יש לי הנחה" discount map: https://roeebuchler.github.io/behatsdaa-map/
 // Read-only. The data is read at run time from the published site (places.js +
-// htzone.js), with the same HTZone merge the page runs, and re-checked every
+// htzone.js + max_executive.js), with the same merges the page runs, and re-checked every
 // 2 minutes, bypassing every cache, so the server follows the map without a redeploy.
 
 let SITE = "https://roeebuchler.github.io/behatsdaa-map/";
-const SERVER_INFO = { name: "discount-map", title: "איפה יש לי הנחה – מפת הנחות", version: "1.0.0" };
+const SERVER_INFO = { name: "discount-map", title: "איפה יש לי הנחה – מפת הנחות", version: "1.1.0" };
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_BODY_BYTES = 64 * 1024;
 
-const SOURCES = { w: "בהצדעה", b: "הנחות פלוס", h: "הייטקזון" };
+const SOURCES = { w: "בהצדעה", b: "הנחות פלוס", h: "הייטקזון", m: "Max Executive" };
 const SOURCE_ALIASES = {
   w: "w", behatsdaa: "w", "בהצדעה": "w",
   b: "b", "be-plus": "b", beplus: "b", "hanachot plus": "b", "הנחות פלוס": "b",
   h: "h", htzone: "h", "הייטקזון": "h", "הייטק זון": "h",
+  m: "m", "max-executive": "m", "max executive": "m", max: "m", "מקס": "m", "מקס אקזקיוטיב": "m",
 };
 const KS = { k: "כשר", p: "כשר בחלק מהסניפים", n: "לא כשר" };
 
@@ -88,11 +89,28 @@ function mergeHtz(P, H) {
   }
 }
 
+// the site's own Max Executive merge (max_executive.js): a chain already on the map gets one more
+// discount line, any other chain is added as a new place with source "m"
+function mergeMaxExec(P, M) {
+  const byName = new Map();
+  for (const p of P) if (p.src !== "b") (byName.get(p.n) || byName.set(p.n, []).get(p.n)).push(p);
+  for (const e of M) {
+    const m = (e.on || []).flatMap(n => byName.get(n) || []);
+    if (!m.length) { P.push({ n: e.n, c: e.c, d: e.d, w: e.w, o: e.o, b: e.b, src: "m", ss: ["m"] }); continue; }
+    for (const p of m) {
+      p.d = p.d.concat(e.d);
+      p.ss = Array.from(new Set([...(p.ss || [p.src]), "m"]));
+      if (e.b.length && !p.b.some(b => b[0] != null)) p.b = e.b;
+    }
+  }
+}
+
 // stable ids: a short hash of source + name + website, so an id keeps working after a data update
 const fnv = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };
 
-function index(cats, places, htz) {
+function index(cats, places, htz, maxExec) {
   mergeHtz(places, htz);
+  mergeMaxExec(places, maxExec);
   const seen = new Map(), byId = new Map();
   for (const p of places) {
     let id = fnv(`${p.src}|${p.n}|${p.w || ""}`);
@@ -116,15 +134,19 @@ const between = (text, start, end) => {
   return text.slice(i + start.length, j < 0 ? text.length : j);
 };
 
+const FILES = ["places.js", "htzone.js", "max_executive.js"];
+
 async function load() {
-  const [a, h] = await Promise.all(["places.js", "htzone.js"].map(f => fetch(fresh(f), NO_CACHE)));
+  const [a, h, m] = await Promise.all(FILES.map(f => fetch(fresh(f), NO_CACHE)));
   if (!a.ok || !h.ok) throw new Error(`site data unavailable (${a.status}, ${h.status})`);
-  const etags = (a.headers.get("etag") || "") + (h.headers.get("etag") || "");
-  const [ta, th] = await Promise.all([a.text(), h.text()]);
+  // Without the Max Executive file the other programs still work; its ETag is left out, so the next check loads it.
+  const etags = [a, h, m].map(r => r.ok ? r.headers.get("etag") || "" : "").join("");
+  const [ta, th, tm] = await Promise.all([a, h, m].map(r => r.text()));
   const cats = JSON.parse(between(ta, "window.CATS=", ";\n"));
   const placesText = between(ta, "window.PLACES=", null).trim().replace(/;$/, "");
   const htzText = between(th, "window.HTZ=", ";\n");
-  index(cats, JSON.parse(placesText), JSON.parse(htzText));
+  const maxText = m.ok ? between(tm, "window.MAXEX=", ";\n") : "[]";
+  index(cats, JSON.parse(placesText), JSON.parse(htzText), JSON.parse(maxText));
   BUILT = new Date().toISOString(); ETAGS = etags; CHECKED = Date.now();
 }
 
@@ -134,8 +156,8 @@ async function ensureData(ctx) {
   if (Date.now() - CHECKED > RECHECK_MS && !LOADING) {
     CHECKED = Date.now();
     LOADING = (async () => {
-      const heads = await Promise.all(["places.js", "htzone.js"].map(f => fetch(fresh(f), { method: "HEAD", ...NO_CACHE })));
-      const etags = heads.map(r => r.headers.get("etag") || "").join("");
+      const heads = await Promise.all(FILES.map(f => fetch(fresh(f), { method: "HEAD", ...NO_CACHE })));
+      const etags = heads.map(r => r.ok ? r.headers.get("etag") || "" : "").join("");
       if (etags && etags !== ETAGS) await load();
     })().catch(() => {}).finally(() => { LOADING = null; });
     ctx?.waitUntil?.(LOADING);
@@ -155,7 +177,7 @@ function catKey(v) {
 function srcKey(v) {
   if (v == null || v === "") return "";
   const s = SOURCE_ALIASES[String(v).trim().toLowerCase()];
-  if (!s) throw new UserError(`Unknown source "${v}". Use behatsdaa, be-plus or htzone.`);
+  if (!s) throw new UserError(`Unknown source "${v}". Use behatsdaa, be-plus, htzone or max-executive.`);
   return s;
 }
 const num = (v, def, min, max) => {
@@ -193,7 +215,7 @@ const branchOut = (b, me) => {
   if (me && b[0] != null) o.distance_km = round(km(me, b), 2);
   return o;
 };
-// Where each discount is taken, as on the map: the HTZone voucher's page (stored with the line),
+// Where each discount is taken, as on the map: the HTZone voucher's page or max's benefit page (stored with the line),
 // the business's own Be-Plus page, or the Behatsdaa site (members only, no page per business).
 const BEHATSDAA = "https://www.behatsdaa.org.il/";
 const dealLink = (p, d) => d[2] || (/^הנחות פלוס/.test(d[1]) ? (/^https:\/\/be-plus\.co\.il\/product\//.test(p.w || "") ? p.w : "")
@@ -263,7 +285,7 @@ async function geocode(address) {
 const FILTER_PROPS = {
   query: { type: "string", description: "Words to find in the business name or branch address, Hebrew or English, e.g. \"ארומה\" or \"מושיק תל אביב\". Every word must match. A Hebrew word also matches its English spelling." },
   category: { type: "string", description: "Category key or Hebrew name from list_categories, e.g. \"food\" or \"מסעדות\"." },
-  source: { type: "string", enum: ["behatsdaa", "be-plus", "htzone"], description: "Only places with a discount from this program: behatsdaa (בהצדעה), be-plus (הנחות פלוס), htzone (הייטקזון)." },
+  source: { type: "string", enum: ["behatsdaa", "be-plus", "htzone", "max-executive"], description: "Only places with a discount from this program: behatsdaa (בהצדעה), be-plus (הנחות פלוס), htzone (הייטקזון), max-executive (the Max Executive gift card)." },
   min_discount: { type: "number", minimum: 0, maximum: 100, description: "Only places whose best discount is at least this percent." },
   kosher: { type: "string", enum: ["kosher", "not_kosher"], description: "Kashrut filter (known mostly for restaurants and cafes). Places with unknown kashrut are left out unless include_unknown_kashrut is true." },
   include_unknown_kashrut: { type: "boolean", description: "With kosher set, also return places whose kashrut is unknown." },
@@ -275,7 +297,7 @@ const TOOLS = [
   {
     name: "search_deals",
     title: "Search discounts",
-    description: "Search the discount map (Behatsdaa, Be-Plus and HTZone benefits in Israel) by business name, category, program, city, minimum discount, kashrut or online sales. Returns places with their discounts and up to 3 branches. With a query, name matches come first.",
+    description: "Search the discount map (Behatsdaa, Be-Plus, HTZone and Max Executive gift card benefits in Israel) by business name, category, program, city, minimum discount, kashrut or online sales. Returns places with their discounts and up to 3 branches. With a query, name matches come first.",
     inputSchema: {
       type: "object",
       properties: {
@@ -386,7 +408,7 @@ async function callTool(name, a) {
         data_loaded: BUILT,
         total_places: P.length,
         categories: Object.entries(CATS).filter(([k]) => cats[k]).map(([key, name]) => ({ key, name, places: cats[key] })),
-        sources: [["behatsdaa", "w"], ["be-plus", "b"], ["htzone", "h"]].map(([key, s]) => ({ key, name: SOURCES[s], places: srcs[s] || 0 })),
+        sources: [["behatsdaa", "w"], ["be-plus", "b"], ["htzone", "h"], ["max-executive", "m"]].map(([key, s]) => ({ key, name: SOURCES[s], places: srcs[s] || 0 })),
       };
     }
     default:
@@ -401,11 +423,12 @@ async function callTool(name, a) {
 class RpcError extends Error { constructor(code, message) { super(message); this.code = code; } }
 
 const INSTRUCTIONS =
-  "Discounts at Israeli businesses from three benefit programs: בהצדעה (Behatsdaa), הנחות פלוס (Be-Plus) and הייטקזון (HTZone). " +
+  "Discounts at Israeli businesses from four benefit programs: בהצדעה (Behatsdaa), הנחות פלוס (Be-Plus), הייטקזון (HTZone) and the Max Executive gift card. " +
   "Data comes from the map at " + SITE + ". Names, addresses and terms are mostly in Hebrew. " +
   "Each discount has its own terms (which card, voucher or price it applies to), so quote the terms with the percent. " +
-  "A discount's link is where it is taken (the HTZone voucher's purchase page, the Be-Plus page or the Behatsdaa site): give it with the discount. " +
+  "A discount's link is where it is taken (the HTZone voucher's purchase page, the Be-Plus page, the Behatsdaa site or max's benefit page): give it with the discount. " +
   "HTZone discounts are on buying the voucher, for PRO² status holders; 0% means the voucher is accepted there but sold without a discount. " +
+  "The Max Executive discount is on loading the gift card, which is then used at the chain; it is not a discount at the till. " +
   "Branch locations marked approximate_location are estimates.";
 
 async function handleRpc(msg) {

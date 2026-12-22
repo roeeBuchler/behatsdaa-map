@@ -19,7 +19,7 @@ ok(["search_deals", "find_nearby", "get_place", "list_categories"].every(n => to
 
 const cats = await call("list_categories", {});
 ok(cats.total_places > 10000 && cats.categories.length > 5, "list_categories", `${cats.total_places} places, ${cats.categories.length} cats`);
-ok(cats.sources.every(s => s.places > 0), "three sources have places", JSON.stringify(cats.sources));
+ok(cats.sources.every(s => s.places > 0), "every source has places", JSON.stringify(cats.sources));
 
 const aroma = await call("search_deals", { query: "קפה קפה", limit: 5 });
 ok(aroma.total > 0 && aroma.results[0].name.includes("קפה קפה"), "search by Hebrew name", `${aroma.total} hits, first: ${aroma.results[0]?.name}`);
@@ -29,6 +29,9 @@ ok(moshik.results.some(r => /moshik/i.test(r.name)), "Hebrew word finds English 
 
 const htz = await call("search_deals", { source: "htzone", category: "מסעדות", city: "תל אביב", limit: 3 });
 ok(htz.total > 0 && htz.results.every(r => r.sources.includes("הייטקזון") && r.category === "מסעדות"), "source + category + city", `${htz.total}`);
+
+const max = await call("search_deals", { source: "max-executive", limit: 50 });
+ok(max.total > 0 && max.results.every(r => r.discounts.some(d => d.percent === 16.5 && /^Max Executive/.test(d.terms) && d.link)), "Max Executive filter, terms and link", `${max.total}`);
 
 const kos = await call("search_deals", { category: "food", kosher: "kosher", limit: 50 });
 ok(kos.total > 0 && kos.results.every(r => r.kashrut && r.kashrut.startsWith("כשר")), "kosher filter", `${kos.total}`);
