@@ -129,6 +129,7 @@ m3e-bottom-sheet{right:auto;left:50%}
         <m3e-button-segment value="w">בהצדעה</m3e-button-segment>
         <m3e-button-segment value="b">הנחות פלוס</m3e-button-segment>
         <m3e-button-segment value="h">הייטקזון</m3e-button-segment>
+        <m3e-button-segment value="m">Executive</m3e-button-segment>
       </m3e-segmented-button></div>
     <div class="flt"><label>הנחה מינימלית</label>
       <m3e-segmented-button id="f-min">
@@ -142,8 +143,9 @@ m3e-bottom-sheet{right:auto;left:50%}
 <div id="snack" role="status"></div>
 </m3e-theme>
 
-<script src="places.js?v=1797710000"></script>
-<script src="htzone.js?v=1797710000"></script>
+<script src="places.js?v=1797960697"></script>
+<script src="htzone.js?v=1797960697"></script>
+<script src="max_executive.js?v=1797960697"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script>
@@ -242,12 +244,13 @@ new IntersectionObserver(es => { if (es[0].isIntersecting && mode === "list" && 
   { rootMargin: "600px" }).observe($("more"));
 $("items").addEventListener("click", e => { const it = e.target.closest("m3e-list-action"); if (it) openSheet(rows[+it.dataset.i]); });
 
-// where each benefit is taken: the HTZone voucher's purchase page (stored with the line), the business's own
+// where each benefit is taken: the HTZone voucher's or the Max gift card's page (stored with the line), the business's own
 // Be-Plus page, or the Behatsdaa site (members only, so there is no page per business)
 const BEHATSDAA = "https://www.behatsdaa.org.il/";
 const dealLink = (p, d) => d[2] || (/^הנחות פלוס/.test(d[1]) ? (/^https:\/\/be-plus\.co\.il\/product\//.test(p.w) ? p.w : "")
   : p.src === "w" || /בהצדעה/.test(d[1]) ? BEHATSDAA : "");  // wallet lines (incl. the Fighter-card one) are Behatsdaa
 const dealLinkText = u => /htzone\.co\.il\/voucher-zone/.test(u) ? "לרשימת העסקים של השובר בהייטקזון ›" : /htzone\.co\.il/.test(u) ? "לקניית השובר בהייטקזון ›" : /be-plus\.co\.il/.test(u) ? "לעמוד ההטבה בהנחות פלוס ›"
+  : /(^|\.|\/)max\.co\.il/.test(u) ? "לעמוד ההטבה של Max Executive ›"
   : "לאתר בהצדעה (נדרשת כניסה לחברים) ›";
 
 // details sheet
@@ -299,7 +302,7 @@ function renderMap() {
   cluster.clearLayers();
   const ms = [];
   for (const p of rows) for (const b of p.b) if (b[0] != null) {
-    const icon = L.divIcon({ className: "", html: `<div class="pin" style="background:${tierColor(p.best)}">${Math.round(p.best)}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+    const icon = L.divIcon({ className: "", html: `<div class="pin" style="background:${tierColor(p.best)}">${Math.round(p.best * 10) / 10}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
     ms.push(L.marker([b[0], b[1]], { icon, title: p.n }).on("click", () => openSheet(p, b)));
   }
   cluster.addLayers(ms);
