@@ -8,7 +8,9 @@ Live connector URL: https://discount-map-mcp.roee-agents.workers.dev/mcp
 
 The server reads `places.js` and `htzone.js` from the live site and runs the same HTZone
 merge the page runs, so it shows exactly what the map shows. It checks the site for changes
-every 15 minutes, so updating the site's data needs no redeploy.
+every 2 minutes, skipping GitHub Pages' and Cloudflare's caches, so updating the site's data needs
+no redeploy. Each discount comes with `link`: where it is taken (the HTZone voucher's page, the
+Be-Plus page or the Behatsdaa site), the same link the map shows.
 
 ## Tools
 
