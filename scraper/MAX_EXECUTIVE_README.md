@@ -26,6 +26,14 @@ physical and the digital card, linked on that page. They are the same except
 "מרכז הלבשה", which is only on the digital list. Mango is named on the page
 but is on neither list, so it is left out.
 
+Two names that are easy to get wrong:
+
+- "עמנואל" is the fashion chain emanuel.co.il, not "ארנקי עמנואל"
+  (emanuel-online.com), which HTZone has. A published copy of max's gift card
+  list shows the fashion chain's logo, and its terms fit it too.
+- "BOSS" is the place "בוס" that Behatsdaa already has: Factory 54 runs the
+  shops and lists them at the same addresses.
+
 ## Fields in max_executive.json
 
 - `on`: exact names of the chain's places on the map. Never matched by
@@ -40,7 +48,7 @@ but is on neither list, so it is left out.
   the branch off the map.
 
 Branches come from the chains' own sites: Home Center, Etzmaleh, Lady Comfort,
-Havaianas, הבורסה לתכשיטים, מרכז הלבשה, Astral, Hugo Boss, Longchamp, Tous,
+Havaianas, הבורסה לתכשיטים, מרכז הלבשה, Astral, עמנואל, Longchamp, Tous,
 Desigual, and A.L.M (its accessibility PDF, which has no date). Sunglass Hut is
 from sherutplus.com, which copies Fox Group's list of November 2025.
 Birkenstock is from the malls and press, and has more shops than the two here.
