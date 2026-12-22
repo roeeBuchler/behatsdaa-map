@@ -124,13 +124,13 @@ m3e-bottom-sheet{right:auto;left:50%}
         <m3e-button-segment value="name">שם</m3e-button-segment>
       </m3e-segmented-button></div>
     <div class="flt"><label>סוג הטבה</label>
-      <m3e-segmented-button id="f-src">
-        <m3e-button-segment value="">הכל</m3e-button-segment>
-        <m3e-button-segment value="w">בהצדעה</m3e-button-segment>
-        <m3e-button-segment value="b">הנחות פלוס</m3e-button-segment>
-        <m3e-button-segment value="h">הייטקזון</m3e-button-segment>
-        <m3e-button-segment value="m">Executive</m3e-button-segment>
-      </m3e-segmented-button></div>
+      <!-- chips, not a segmented button: they wrap, so every program fits on a phone. None selected = all -->
+      <m3e-filter-chip-set id="f-src" aria-label="סוג הטבה">
+        <m3e-filter-chip value="w">בהצדעה</m3e-filter-chip>
+        <m3e-filter-chip value="b">הנחות פלוס</m3e-filter-chip>
+        <m3e-filter-chip value="h">הייטקזון</m3e-filter-chip>
+        <m3e-filter-chip value="m">Max Executive</m3e-filter-chip>
+      </m3e-filter-chip-set></div>
     <div class="flt"><label>הנחה מינימלית</label>
       <m3e-segmented-button id="f-min">
         <m3e-button-segment value="0">כל אחוז</m3e-button-segment>
@@ -170,7 +170,7 @@ const tierColor = v => ({ hi: "#1E8E3E", mid: "#1A73E8", lo: "#5F6368" })[tier(v
 let snackT;
 const toast = msg => { const t = $("snack"); t.textContent = msg; t.classList.add("on"); clearTimeout(snackT); snackT = setTimeout(() => t.classList.remove("on"), 3000); };
 
-// segmented buttons: value of the checked segment / check one
+// segmented buttons: value of the checked segment (works for a chip set too) / check one
 // (read the components' selection properties: the [checked]/[selected] attributes are reflected only after the change event fires)
 const segVal = el => el.selected?.[0]?.getAttribute("value") ?? "";
 const segSet = (el, v) => el.querySelectorAll("m3e-button-segment").forEach(s => { s.checked = s.getAttribute("value") === String(v); });
@@ -286,7 +286,7 @@ for (const sh of [sheet, $("filters")]) sh.addEventListener("click", e => {
 
 // filters sheet
 const fl = $("filters");
-$("open-filters").addEventListener("click", () => { segSet($("f-sort"), state.sort); segSet($("f-src"), state.src); segSet($("f-min"), state.min); fl.show(); });
+$("open-filters").addEventListener("click", () => { segSet($("f-sort"), state.sort); $("f-src").querySelectorAll("m3e-filter-chip").forEach(c => { c.selected = c.getAttribute("value") === state.src; }); segSet($("f-min"), state.min); fl.show(); });
 $("f-sort").addEventListener("change", () => { state.sort = segVal($("f-sort")) || "pct"; refresh(); if (state.sort === "dist" && !state.me) locate(); });
 $("f-src").addEventListener("change", () => { state.src = segVal($("f-src")); refresh(); });
 $("f-min").addEventListener("change", () => { state.min = +segVal($("f-min")) || 0; refresh(); });

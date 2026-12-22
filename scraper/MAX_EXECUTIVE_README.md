@@ -3,7 +3,7 @@
 The chains that take the Max Executive gift card live in `max_executive.js`,
 separate from `places.js` and `htzone.js`. At page load, after `htzone.js`, it
 adds a Max Executive line to chains that are already on the map and adds the
-rest as new places (source `m`, filter button "Executive").
+rest as new places (source `m`, filter chip "Max Executive").
 
 To change a chain, its terms or its branches, edit
 `scraper/max_executive.json` and run:
