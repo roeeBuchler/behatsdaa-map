@@ -20,18 +20,16 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "scraper" / "htzone_raw.tsv"
-# What each voucher really costs, from its own purchase page on htzone.co.il (checked 19 Dec 2026).
+# What each voucher really costs: scraper/htzone_vouchers.json, which scraper/refresh.py updates every week.
 # The discount is on buying the voucher, for PRO² status holders; the regular price has no discount.
-# A voucher missing here (MultiZone, Super-MultiZone, ArmyZone, All Star, CardZone, BreakfastZone,
+# A voucher missing there (MultiZone, Super-MultiZone, ArmyZone, All Star, CardZone, BreakfastZone,
 # FoodTruckZone, PetsZone, SpaZone) has no purchase page with a member discount, and SpaZone+ is sold
 # at a fixed "special price" with no percentage. A business that takes only those stays on the map at 0%,
 # with a link to the voucher's purchase page or, without one, to its list of businesses (NO_DISCOUNT).
+# A voucher whose percent drops to 0 joins them, with a link to its purchase page.
 ITEM = "https://www.htzone.co.il/item/{}"
-VOUCHERS = {  # voucher: (percent off for PRO², purchase page item id)
-    "All-InZone": (20, 107082), "ChefZone": (20, 99194), "EatZone": (20, 88939), "KosherZone": (20, 118585),
-    "GiftZone": (20, 67601), "CheersZone": (20, 142592), "BabyZone": (20, 146090), "JoyZone": (20, 147106),
-    "VacationZone": (15, 113976), "SuperZone": (11, 105913),
-}
+_V = json.loads((ROOT / "scraper" / "htzone_vouchers.json").read_text(encoding="utf-8"))
+VOUCHERS = {z: (v["percent"], v["item"]) for z, v in _V.items() if v["percent"] > 0}  # voucher: (percent off for PRO², purchase page item id)
 ZONE_PAGE = "https://www.htzone.co.il/voucher-zone/{}"
 NO_DISCOUNT = {  # voucher: its own page (purchase page where there is one, else the voucher's business list)
     "SpaZone+": ITEM.format(134720), "Super-MultiZone": ZONE_PAGE.format(11), "MultiZone": ZONE_PAGE.format(12),
@@ -39,6 +37,7 @@ NO_DISCOUNT = {  # voucher: its own page (purchase page where there is one, else
     "BreakfastZone": ZONE_PAGE.format(9), "FoodTruckZone": ZONE_PAGE.format(17), "PetsZone": ZONE_PAGE.format(26),
     "SpaZone": ZONE_PAGE.format(3), "All-InZone MSTAR": ZONE_PAGE.format(24), "FamilyZone": ZONE_PAGE.format(25),
 }
+NO_DISCOUNT.update({z: ITEM.format(v["item"]) for z, v in _V.items() if v["percent"] <= 0})
 _GEO_F = ROOT / "scraper" / "htzone_geo.json"  # written by the parent project's geo_htzone.py (GovMap / Nominatim / Photon)
 GEO_LOOKUP = json.loads(_GEO_F.read_text(encoding="utf-8")) if _GEO_F.exists() else {}
 _KOS_F = ROOT / "scraper" / "htzone_kosher.json"  # {name: [k|n|p, source]} from the parent project's htz_kosher.py / hours_kosher.py

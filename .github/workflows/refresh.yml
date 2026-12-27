@@ -1,0 +1,60 @@
+name: Weekly refresh
+# Every Sunday morning: refresh what can be refreshed (see scraper/REFRESH_README.md), commit it to main and publish.
+# On a pull request it only runs the tests and shows what a refresh would change.
+on:
+  schedule:
+    - cron: "23 4 * * 0"  # Sunday 06:23 in Israel (07:23 in summer)
+  workflow_dispatch:
+  pull_request:
+    paths: ["scraper/**", ".github/workflows/refresh.yml"]
+concurrency:
+  group: refresh-${{ github.ref }}
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s scraper
+      - name: Trial run (changes nothing)
+        run: |
+          python3 scraper/refresh.py --dry-run > report.md || echo "::warning::Something needs a look, see the report"
+          tee -a "$GITHUB_STEP_SUMMARY" < report.md
+          test -s report.md
+  refresh:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s scraper
+      - name: Refresh
+        id: refresh
+        run: |
+          code=0; python3 scraper/refresh.py || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          [ "$code" -le 1 ]
+          cat scraper/refresh_report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A places.js htzone.js max_executive.js index.html scraper
+          git diff --cached --quiet && exit 0
+          git commit -m "Weekly refresh $(date +%F)"
+          git push
+          # a push made with this token does not start a Pages build by itself
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+      - name: Ask for a look
+        if: steps.refresh.outputs.code == '1'
+        run: |
+          echo "::error::A source was not updated, or something new needs a look. The rest was updated. See the summary."
+          exit 1
