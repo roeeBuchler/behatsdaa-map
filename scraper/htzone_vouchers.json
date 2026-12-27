@@ -1,0 +1,12 @@
+{
+ "All-InZone": {"percent": 20, "item": 107082},
+ "ChefZone": {"percent": 20, "item": 99194},
+ "EatZone": {"percent": 20, "item": 88939},
+ "KosherZone": {"percent": 20, "item": 118585},
+ "GiftZone": {"percent": 20, "item": 67601},
+ "CheersZone": {"percent": 20, "item": 142592},
+ "BabyZone": {"percent": 20, "item": 146090},
+ "JoyZone": {"percent": 20, "item": 147106},
+ "VacationZone": {"percent": 15, "item": 113976},
+ "SuperZone": {"percent": 11, "item": 105913}
+}
