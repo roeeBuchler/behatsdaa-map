@@ -122,17 +122,27 @@ def pid(p):
     m = re.search(r"be-plus\.co\.il/product/(\d+)$", p.get("w") or "")
     return m.group(1) if p.get("src") == "b" and m else None
 
+def row_key(name, until):
+    return f"{norm(name)} | {until.isoformat()}"
+
 def parse_left(page):
-    """[(name, last day of the discount)] from the club's table of businesses that left."""
+    """[(name, description, last day of the discount)] from the club's table of businesses that left."""
     rows = []
     for tr in re.findall(r"<tr\b.*?</tr>", page, re.S):
         td = [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", c))).strip() for c in re.findall(r"<td\b.*?</td>", tr, re.S)]
         m = re.fullmatch(r"(\d\d)\.(\d\d)\.(\d{4})", td[-1]) if len(td) >= 3 else None
-        if m and td[0]: rows.append((td[0], datetime.date(int(m[3]), int(m[2]), int(m[1]))))
+        if m and td[0]: rows.append((td[0], td[1], datetime.date(int(m[3]), int(m[2]), int(m[1]))))
     return rows
 
-def check_beplus(places, archive, today, fetch=http, probe=status, pause=PAUSE):
-    """Returns (places, archive, removed, returned, flags); raises Hold. archive: {id: {reason, date, place}}."""
+def words(s):
+    return re.sub(r"[^\w]+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s))).strip().lower()
+
+def check_beplus(places, archive, today, handled=(), fetch=http, probe=status, pause=PAUSE):
+    """Returns (places, archive, removed, returned, flags, handled); raises Hold.
+
+    archive: {id: {reason, date, page_gone, place}}. handled: rows of the list of businesses that left which
+    are already off the map. The list has no ids and many businesses share a name, so a row takes a business
+    off only when the name is the only one on the map and the business's page has the row's description."""
     ids = {pid(p): p for p in places if pid(p)}
     site = set(re.findall(r"/product/(\d+)", fetch(BP_SITEMAP)))
     if not ids or len(site & set(ids)) < MIN_COVERAGE * len(ids):
@@ -149,11 +159,16 @@ def check_beplus(places, archive, today, fetch=http, probe=status, pause=PAUSE):
         if probe(BP_PRODUCT.format(i)) in (404, 410): gone[i] = "העמוד שלו נמחק"
     by_name = {}
     for i, p in ids.items(): by_name.setdefault(norm(p["n"]), []).append(i)
-    for name, until in left:
-        m = by_name.get(norm(name), [])
-        if until >= today: continue  # still valid until that day
-        if len(m) == 1: gone.setdefault(m[0], f"יצא מההסדר, ההנחה הייתה בתוקף עד {until:%d.%m.%Y}")
-        elif m: flags.append(f"{name} יצא מהנחות פלוס, אבל יש במפה {len(m)} עסקים בשם הזה ולא הסרתי אף אחד")
+    handled = [r for r in handled if r in {row_key(n, u) for n, _, u in left}]
+    for name, about, until in left:
+        m, k = by_name.get(norm(name), []), row_key(name, until)
+        if until >= today or k in handled or not m: continue  # still valid until that day, or nothing to do
+        if len(m) == 1 and m[0] in gone: handled.append(k); continue
+        if len(m) == 1 and words(about):
+            time.sleep(pause)
+            if words(about)[:40] in words(fetch(BP_PRODUCT.format(m[0]))):
+                gone[m[0]] = f"יצא מההסדר, ההנחה הייתה בתוקף עד {until:%d.%m.%Y}"; handled.append(k); continue
+        flags.append(f"{name} יצא מהנחות פלוס, אבל לא ברור איזה עסק במפה זה (מספר {', '.join(m)}), אז לא הסרתי")
     if len(gone) > MAX_REMOVE: raise Hold(f"{len(gone)} עסקים יצאו מהנחות פלוס בבת אחת")
 
     archive = dict(archive)
@@ -166,7 +181,7 @@ def check_beplus(places, archive, today, fetch=http, probe=status, pause=PAUSE):
             time.sleep(pause)
             if probe(BP_PRODUCT.format(i)) == 200:
                 kept.append(a["place"]); returned.append((a["place"]["n"], i)); del archive[i]
-    return kept, archive, removed, returned, flags
+    return kept, archive, removed, returned, flags, handled
 
 
 # ---------- files ----------
@@ -210,9 +225,9 @@ def main():
     if r:
         vouchers, changes, f = r; flags += f
         done += [f"הייטקזון, שובר {z}: {a}% → {b}%" for z, a, b in changes]
-    r = source("הנחות פלוס – עסקים שיצאו", lambda: check_beplus(places, archive, today))
+    r = source("הנחות פלוס – עסקים שיצאו", lambda: check_beplus(places, archive, today, state.get("left_handled", [])))
     if r:
-        places, archive, removed, returned, f = r; flags += f
+        places, archive, removed, returned, f, state["left_handled"] = r; flags += f
         done += [f"הנחות פלוס, הוסר: {n} ({why}, מספר {i})" for n, i, why in removed]
         done += [f"הנחות פלוס, חזר: {n} (מספר {i})" for n, i in returned]
 

@@ -46,27 +46,32 @@ def table(*rows):
 
 class BePlus(unittest.TestCase):
     P = [place(i) for i in range(1, 101)] + [place(1, "רשת", "w")]
-    def run_(self, ids, left=(("אחר", "01.01.2025"),), pages=None, places=None, archive=None):
-        fetch = lambda u: table(*left) if u == R.BP_LEFT else "".join(f"<loc>https://be-plus.co.il/product/{i}</loc>" for i in ids)
-        return R.check_beplus(places or self.P, archive or {}, DAY, fetch, lambda u: (pages or {}).get(int(u.rsplit("/", 1)[1]), 200), 0)
+    def run_(self, ids, left=(("אחר", "01.01.2025"),), pages=None, places=None, archive=None, handled=(), text="<p>x</p>"):
+        fetch = lambda u: table(*left) if u == R.BP_LEFT else text if "/product/" in u else "".join(f"<loc>https://be-plus.co.il/product/{i}</loc>" for i in ids)
+        return R.check_beplus(places or self.P, archive or {}, DAY, handled, fetch, lambda u: (pages or {}).get(int(u.rsplit("/", 1)[1]), 200), 0)
     def test_nothing_changed(self):
-        self.assertEqual(self.run_(range(1, 101)), (self.P, {}, [], [], []))
+        self.assertEqual(self.run_(range(1, 101)), (self.P, {}, [], [], [], []))
     def test_removed_only_when_its_page_is_gone_too(self):
-        kept, arc, rem, _, _ = self.run_(range(3, 101), pages={1: 404, 2: 200})
-        self.assertEqual([r[1] for r in rem], ["1"]); self.assertEqual(len(kept), 100)
-        self.assertEqual(arc["1"]["place"], self.P[0]); self.assertIn(self.P[-1], kept)
+        r = self.run_(range(3, 101), pages={1: 404, 2: 200})
+        self.assertEqual([x[1] for x in r[2]], ["1"]); self.assertEqual(len(r[0]), 100)
+        self.assertEqual(r[1]["1"]["place"], self.P[0]); self.assertIn(self.P[-1], r[0])
     def test_a_server_error_removes_nothing(self):
         self.assertEqual(self.run_(range(2, 101), pages={1: 503})[2], [])
     def test_left_list(self):
-        rem = self.run_(range(1, 101), left=[("עסק 5", "20.08.2025"), ("עסק 6", "12.01.2027")])[2]
-        self.assertEqual([r[1] for r in rem], ["5"])
+        r = self.run_(range(1, 101), left=[("עסק 5", "20.08.2025"), ("עסק 6", "12.01.2027")])
+        self.assertEqual(([x[1] for x in r[2]], r[5]), (["5"], ["עסק 5 | 2025-08-20"]))
+    def test_same_name_other_business(self):  # its page does not have the description from the list
+        r = self.run_(range(1, 101), left=[("עסק 5", "20.08.2025")], text="<p>משהו אחר</p>")
+        self.assertEqual((r[2], len(r[4])), ([], 1))
+    def test_row_that_was_handled_is_not_used_again(self):
+        r = self.run_(range(1, 101), left=[("עסק 5", "20.08.2025")], handled=["עסק 5 | 2025-08-20", "ישן | 2020-01-01"])
+        self.assertEqual((r[2], r[4], r[5]), ([], [], ["עסק 5 | 2025-08-20"]))
     def test_shared_name_is_flagged_not_removed(self):
-        P = self.P + [place(200, "עסק 5")]
-        r = self.run_([*range(1, 101), 200], left=[("עסק 5", "20.08.2025")], places=P)
+        r = self.run_([*range(1, 101), 200], left=[("עסק 5", "20.08.2025")], places=self.P + [place(200, "עסק 5")])
         self.assertEqual((r[2], len(r[4])), ([], 1))
     def test_returns_with_its_checked_data(self):
         arc = {"1": {"reason": "", "date": "", "page_gone": True, "place": self.P[0]}, "2": {"reason": "", "date": "", "page_gone": False, "place": self.P[1]}}
-        kept, arc, _, ret, _ = self.run_(range(1, 101), places=self.P[2:], archive=arc)
+        kept, arc, _, ret, *_ = self.run_(range(1, 101), places=self.P[2:], archive=arc)
         self.assertEqual(([r[1] for r in ret], list(arc)), (["1"], ["2"])); self.assertIn(self.P[0], kept)
     def test_holds(self):
         for ids, left in ((range(1, 60), None), ([], None), (range(1, 101), ())):
